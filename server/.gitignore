@@ -3,10 +3,7 @@
 node_modules/
 **/node_modules/
 
-# Environment variables
-.env
-.env.*
-!.env.example
+storage/
 
 # Build files
 client/build/
