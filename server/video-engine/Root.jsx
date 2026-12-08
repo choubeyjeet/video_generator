@@ -1,0 +1,18 @@
+import { Composition } from "remotion";
+import { MainComposition } from "./MainComposition";
+
+export const Root = () => <Composition
+  id="AutoShorts"
+  component={MainComposition}
+  width={1080}
+  height={1920}
+  fps={30}
+  durationInFrames={30}
+  defaultProps={{ scenes: [], audioUrl: "", durationInFrames: 30, fps: 30 }}
+  calculateMetadata={({ props }) => ({
+    width: 1080,
+    height: 1920,
+    fps: 30,
+    durationInFrames: Math.max(1, props.durationInFrames || 30),
+  })}
+/>;

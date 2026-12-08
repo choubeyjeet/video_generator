@@ -1,0 +1,16 @@
+{
+  "watch": [
+    "index.js",
+    "controllers",
+    "routes",
+    "middleware",
+    "services",
+    "video-engine"
+  ],
+  "ext": "js,jsx,json",
+  "ignore": [
+    "storage/**",
+    "audio-worker/**"
+  ],
+  "exec": "node index.js"
+}
