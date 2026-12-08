@@ -3,11 +3,15 @@ import cors from "cors";
 import dotenv from "dotenv";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { rateLimit } from "./middleware/rateLimit.js";
 
 dotenv.config();
 const { default: videoRoutes } = await import("./routes/videoRoutes.js");
+const { default: youtubeRoutes } = await import("./routes/youtubeRoutes.js");
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", process.env.TRUST_PROXY === "true");
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url));
 
 const allowedOrigins = ["http://localhost:5173", "http://127.0.0.1:5173"];
@@ -28,7 +32,15 @@ app.use(
   }),
 );
 
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
+
 app.use(express.json({ limit: "1mb" }));
+app.use("/api", rateLimit());
 app.use("/uploads", express.static(path.join(serverDirectory, "storage"), { fallthrough: false, maxAge: "1d" }));
 app.use("/renders", express.static(path.join(serverDirectory, "storage", "renders"), { fallthrough: false, maxAge: "1d" }));
 
@@ -40,6 +52,7 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/videos", videoRoutes);
+app.use("/api/youtube", youtubeRoutes);
 
 const PORT = process.env.PORT || 5000;
 

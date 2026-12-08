@@ -34,3 +34,13 @@ export async function listProjects() {
   }));
   return projects.filter(Boolean).sort((a, b) => new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
 }
+
+export async function deleteProject(projectId) {
+  try {
+    await fs.unlink(projectPath(projectId));
+    return true;
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+}

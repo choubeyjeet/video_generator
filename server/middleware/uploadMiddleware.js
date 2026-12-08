@@ -23,7 +23,7 @@ const diskStorage = multer.diskStorage({
 
 function fileFilter(req, file, callback) {
   const extension = path.extname(file.originalname).toLowerCase();
-  const allowedTypes = file.fieldname === "audio" ? audioTypes : file.fieldname === "images" ? imageTypes : null;
+  const allowedTypes = file.fieldname === "audio" ? audioTypes : ["images", "thumbnail"].includes(file.fieldname) ? imageTypes : null;
   if (!allowedTypes || !allowedTypes.has(extension) || !allowedTypes.get(extension).includes(file.mimetype.toLowerCase())) {
     return callback(new multer.MulterError("LIMIT_UNEXPECTED_FILE", file.fieldname));
   }
@@ -33,5 +33,5 @@ function fileFilter(req, file, callback) {
 export const uploadAssets = multer({
   storage: diskStorage,
   fileFilter,
-  limits: { fileSize: 50 * 1024 * 1024, files: 31, fields: 5, fieldSize: 100 * 1024 },
-}).fields([{ name: "audio", maxCount: 1 }, { name: "images", maxCount: 30 }]);
+  limits: { fileSize: 50 * 1024 * 1024, files: 32, fields: 5, fieldSize: 100 * 1024 },
+}).fields([{ name: "audio", maxCount: 1 }, { name: "images", maxCount: 30 }, { name: "thumbnail", maxCount: 1 }]);
