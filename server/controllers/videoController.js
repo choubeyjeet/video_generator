@@ -4,6 +4,7 @@ import path from "node:path";
 import { deleteProject, getProject, listProjects, saveProject } from "../services/projectStore.js";
 import { storageRoot } from "../middleware/uploadMiddleware.js";
 import { getVideoGenerationResult, getVideoGenerationStatus, startVideoGeneration } from "../services/videoEngineService.js";
+import { findAvailableImage, findAvailableSound } from "../services/mediaLibraryStore.js";
 
 const makeScene = (image) => ({
   id: crypto.randomUUID(), image: { ...image }, duration: 5,
@@ -19,8 +20,9 @@ const normalizeTags = (value) => {
 };
 
 export const uploadVideoAssets = async (req, res) => {
-  const uploadedFiles = [...(req.files?.audio || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
-  const cleanup = () => Promise.all(uploadedFiles.map((file) => fs.unlink(file.path).catch(() => {})));
+  const uploadedFiles = [...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
+  const copiedFiles = [];
+  const cleanup = () => Promise.all([...uploadedFiles.map((file) => file.path), ...copiedFiles].map((filePath) => fs.unlink(filePath).catch(() => {})));
   const script = typeof req.body.script === "string" ? req.body.script.trim() : "";
   const title = typeof req.body.title === "string" ? req.body.title.trim() : "";
   let tags = [];
@@ -38,12 +40,20 @@ export const uploadVideoAssets = async (req, res) => {
     return res.status(400).json({ success: false, message: "Script is required and must be 10,000 characters or fewer." });
   }
   const audio = req.files?.audio?.[0];
+  const music = req.files?.music?.[0] || null;
+  const selectedSoundId = typeof req.body.soundId === "string" ? req.body.soundId : "";
+  let selectedSound = null;
+  if (selectedSoundId) selectedSound = await findAvailableSound(selectedSoundId);
+  if (selectedSoundId && !selectedSound) { await cleanup(); return res.status(400).json({ success: false, message: "Choose a sound from the library or upload your own." }); }
   const images = req.files?.images || [];
+  let libraryImageIds = [];
+  try { libraryImageIds = [...new Set(JSON.parse(req.body.libraryImageIds || "[]"))].filter((id) => typeof id === "string"); } catch { libraryImageIds = []; }
   const thumbnail = req.files?.thumbnail?.[0] || null;
-  if (!audio || images.length === 0) {
+  if (!audio || images.length + libraryImageIds.length === 0) {
     await cleanup();
-    return res.status(400).json({ success: false, message: "Provide one audio file and at least one image." });
+    return res.status(400).json({ success: false, message: "Provide one narration file and at least one uploaded or library image." });
   }
+  if (images.length + libraryImageIds.length > 30) { await cleanup(); return res.status(400).json({ success: false, message: "Choose no more than 30 images for a video." }); }
   if (images.some((image) => image.size > 20 * 1024 * 1024)) {
     await cleanup();
     return res.status(413).json({ success: false, message: "Each image must be 20 MB or smaller." });
@@ -65,10 +75,50 @@ export const uploadVideoAssets = async (req, res) => {
     title,
     tags,
     script,
+    watermarkText: typeof req.body.watermarkText === "string" ? req.body.watermarkText.trim().slice(0, 40) : "Bhakti Aradhna",
     audio: publicAsset(audio, "audio"),
-    images: images.map((file, order) => ({ ...publicAsset(file, "images"), order })),
+    backgroundMusic: null,
+    images: [],
     thumbnail: thumbnail ? publicAsset(thumbnail, "images") : null,
   };
+  if (music) project.backgroundMusic = { ...publicAsset(music, "audio"), volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
+  else if (selectedSound?.builtin) project.backgroundMusic = { soundId: selectedSoundId, volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
+  else if (selectedSound) {
+    const filename = `${crypto.randomUUID()}${path.extname(selectedSound.storedFilename).toLowerCase()}`;
+    const destination = path.join(storageRoot, "audio", filename);
+    await fs.copyFile(selectedSound.path, destination);
+    copiedFiles.push(destination);
+    project.backgroundMusic = { filename: selectedSound.filename, storedFilename: filename, mimeType: selectedSound.mimeType, size: selectedSound.size, url: `/uploads/audio/${encodeURIComponent(filename)}`, volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
+  }
+  const projectLibraryImages = new Map();
+  for (const imageId of libraryImageIds) {
+    const libraryImage = await findAvailableImage(imageId);
+    if (!libraryImage) { await cleanup(); return res.status(400).json({ success: false, message: "One of the selected library images is no longer available." }); }
+    const filename = `${crypto.randomUUID()}${path.extname(libraryImage.storedFilename).toLowerCase()}`;
+    const destination = path.join(storageRoot, "images", filename);
+    await fs.copyFile(libraryImage.path, destination);
+    copiedFiles.push(destination);
+    projectLibraryImages.set(imageId, { filename: libraryImage.filename, storedFilename: filename, mimeType: libraryImage.mimeType, size: libraryImage.size, tags: libraryImage.tags, url: `/uploads/images/${encodeURIComponent(filename)}` });
+  }
+  const uploadedImageAssets = images.map((file) => publicAsset(file, "images"));
+  let imageOrder = [];
+  try { imageOrder = JSON.parse(req.body.imageOrder || "[]"); } catch { imageOrder = []; }
+  const orderedImages = [];
+  const usedImageKeys = new Set();
+  for (const token of Array.isArray(imageOrder) ? imageOrder : []) {
+    if (typeof token !== "string") continue;
+    const [kind, value] = token.split(":");
+    const key = `${kind}:${value}`;
+    if (usedImageKeys.has(key)) continue;
+    if (kind === "upload" && /^\d+$/.test(value || "") && uploadedImageAssets[Number(value)]) {
+      orderedImages.push(uploadedImageAssets[Number(value)]); usedImageKeys.add(key);
+    } else if (kind === "library" && projectLibraryImages.has(value)) {
+      orderedImages.push(projectLibraryImages.get(value)); usedImageKeys.add(key);
+    }
+  }
+  uploadedImageAssets.forEach((image, index) => { if (!usedImageKeys.has(`upload:${index}`)) orderedImages.push(image); });
+  for (const [id, image] of projectLibraryImages) if (!usedImageKeys.has(`library:${id}`)) orderedImages.push(image);
+  project.images = orderedImages.map((image, order) => ({ ...image, order }));
   project.scenes = project.images.map(makeScene);
   project.totalDuration = project.scenes.reduce((total, scene) => total + scene.duration, 0);
   project.createdAt = new Date().toISOString();
@@ -172,6 +222,7 @@ export const deleteVideoProject = async (req, res) => {
     const project = await getProject(req.params.projectId);
     if (!project) return res.status(404).json({ success: false, message: "Project not found." });
     const audioFilename = project.audio?.storedFilename ? path.basename(project.audio.storedFilename) : null;
+    const musicFilename = project.backgroundMusic?.storedFilename ? path.basename(project.backgroundMusic.storedFilename) : null;
     const imageFilenames = [...(project.images || []), project.thumbnail]
       .map((image) => image?.storedFilename)
       .filter(Boolean)
@@ -179,6 +230,7 @@ export const deleteVideoProject = async (req, res) => {
     await deleteProject(req.params.projectId);
     await Promise.all([
       ...(audioFilename ? [fs.unlink(path.join(storageRoot, "audio", audioFilename)).catch(() => {})] : []),
+      ...(musicFilename ? [fs.unlink(path.join(storageRoot, "audio", musicFilename)).catch(() => {})] : []),
       ...imageFilenames.map((filename) => fs.unlink(path.join(storageRoot, "images", filename)).catch(() => {})),
       fs.rm(path.join(storageRoot, "renders", req.params.projectId), { recursive: true, force: true }),
     ]);
@@ -353,7 +405,8 @@ export const updateVideoProjectDetails = async (req, res) => {
     let tags = [];
     try { tags = normalizeTags(typeof req.body?.tags === "string" ? JSON.parse(req.body.tags) : req.body?.tags); } catch { tags = []; }
     const thumbnail = req.files?.thumbnail?.[0] || null;
-    const removeThumbnail = async () => { if (thumbnail) await fs.unlink(thumbnail.path).catch(() => {}); };
+    const unusedMusic = req.files?.music?.[0] || null;
+    const removeThumbnail = async () => { if (thumbnail) await fs.unlink(thumbnail.path).catch(() => {}); if (unusedMusic) await fs.unlink(unusedMusic.path).catch(() => {}); };
     if (!title || title.length > 120) { await removeThumbnail(); return res.status(400).json({ success: false, message: "Title is required and must be 120 characters or fewer." }); }
     if (!script || script.length > 10000) { await removeThumbnail(); return res.status(400).json({ success: false, message: "Script is required and must be 10,000 characters or fewer." }); }
     if (tags.some((tag) => tag.length > 30)) { await removeThumbnail(); return res.status(400).json({ success: false, message: "Each tag must be 30 characters or fewer." }); }
@@ -373,13 +426,16 @@ export const updateVideoProjectDetails = async (req, res) => {
     }
     project.updatedAt = new Date().toISOString();
     await saveProject(project);
+    if (unusedMusic) await fs.unlink(unusedMusic.path).catch(() => {});
     if (thumbnail && previousThumbnail && previousThumbnail !== project.thumbnail.storedFilename) {
       await fs.unlink(path.join(storageRoot, "images", path.basename(previousThumbnail))).catch(() => {});
     }
     return res.json({ success: true, data: project });
   } catch (error) {
     const thumbnail = req.files?.thumbnail?.[0];
+    const music = req.files?.music?.[0];
     if (thumbnail) await fs.unlink(thumbnail.path).catch(() => {});
+    if (music) await fs.unlink(music.path).catch(() => {});
     console.error("Project details update failed:", error);
     return res.status(500).json({ success: false, message: "Could not update project details." });
   }
@@ -409,10 +465,10 @@ export const updateVideoProjectPublication = async (req, res) => {
 
 export const uploadErrorHandler = async (error, req, res, next) => {
   if (!error) return next();
-  const files = [...(req.files?.audio || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
+  const files = [...(req.file ? [req.file] : []), ...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
   await Promise.all(files.map((file) => fs.unlink(file.path).catch(() => {})));
   if (error.code === "LIMIT_FILE_SIZE") return res.status(413).json({ success: false, message: "Each file must be 50 MB or smaller." });
-  if (error.code === "LIMIT_FILE_COUNT") return res.status(400).json({ success: false, message: "Too many files. Upload one audio file, up to 30 images, and one optional thumbnail." });
+  if (error.code === "LIMIT_FILE_COUNT") return res.status(400).json({ success: false, message: "Too many files. Upload one narration, one optional music track, up to 30 images, and one optional thumbnail." });
   if (error.code === "LIMIT_UNEXPECTED_FILE") return res.status(400).json({ success: false, message: error.field === "thumbnail" ? "Unsupported thumbnail. Use a JPG, PNG, or WEBP image." : "Unsupported file. Upload one audio file and up to 30 JPG, PNG, or WEBP images." });
   return res.status(400).json({ success: false, message: "Upload could not be processed. Check the files and try again." });
 };

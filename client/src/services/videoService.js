@@ -1,4 +1,5 @@
 const API_URL = import.meta.env.VITE_API_URL || "/api";
+export const builtinSoundUrl = (soundId) => `${API_URL}/videos/sounds/${encodeURIComponent(soundId)}`;
 
 async function requestApi(path, options = {}) {
   const { timeoutMs = 15_000, signal: externalSignal, ...fetchOptions } = options;
@@ -35,6 +36,47 @@ export const getVideoProjects = (options = {}) => {
 };
 export const deleteVideoProject = (projectId) => requestProject(encodeURIComponent(projectId), { method: "DELETE" });
 export const getVideoTags = () => requestProject("tags");
+export const getVideoSounds = () => requestProject("sounds");
+export const getMediaLibrary = () => requestProject("library");
+export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 300_000);
+  let response;
+  try {
+    response = await fetch(`${API_URL}/videos/generate-speech`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, speaker, pace, pitch }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Speech generation took too long. Try a shorter script.");
+    throw new Error("Could not connect to the server. Check your connection and try again.");
+  } finally { window.clearTimeout(timeout); }
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.message || "Could not generate narration.");
+  }
+  return response.blob();
+};
+export const getLibraryAudioFile = async (sound) => {
+  const path = sound.url.replace(/^\/api/, "");
+  const response = await fetch(`${API_URL}${path}`);
+  if (!response.ok) throw new Error("Could not load this saved narration.");
+  return new File([await response.blob()], sound.filename || `${sound.name}.wav`, { type: sound.mimeType || "audio/wav" });
+};
+export const saveGeneratedAudio = (file, name) => uploadLibraryAsset("sounds", { file, name, tags: "sarvam,narration" });
+export const deleteLibraryAsset = (type, assetId) => requestProject(`library/${type}/${encodeURIComponent(assetId)}`, { method: "DELETE" });
+export const uploadLibraryAsset = (type, payload) => requestApi(`/videos/library/${type}`, {
+  method: "POST",
+  body: (() => {
+    const form = new FormData();
+    form.append("file", payload.file);
+    form.append("name", payload.name || payload.file.name);
+    form.append("tags", payload.tags || "");
+    return form;
+  })(),
+});
 export const getYoutubeConnection = () => requestApi("/youtube/status");
 export const getYoutubeDashboard = () => requestApi("/youtube/dashboard", { timeoutMs: 30_000 });
 export const getYoutubeAnalytics = (days = 28) => requestApi(`/youtube/analytics?days=${days}`, { timeoutMs: 30_000 });
@@ -123,6 +165,12 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("tags", JSON.stringify(payload.tags || []));
   body.append("script", payload.script);
   body.append("audio", payload.audio);
+  if (payload.music) body.append("music", payload.music);
+  if (payload.soundId) body.append("soundId", payload.soundId);
+  body.append("libraryImageIds", JSON.stringify(payload.libraryImageIds || []));
+  body.append("musicVolume", String(payload.musicVolume ?? 0.2));
+  body.append("watermarkText", payload.watermarkText ?? "Bhakti Aradhna");
+  body.append("imageOrder", JSON.stringify(payload.imageOrder || []));
   if (payload.thumbnail) body.append("thumbnail", payload.thumbnail);
   payload.images.forEach((image) => body.append("images", image));
   const request = new XMLHttpRequest();

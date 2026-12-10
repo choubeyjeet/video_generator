@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, ArrowRight, FileText, ImagePlus, LoaderCircle, Tags, UploadCloud } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import ScriptEditor from "../components/ScriptEditor";
 import AudioUploader from "../components/AudioUploader";
-import ImageUploader from "../components/ImageUploader";
+import SarvamAudioGenerator from "../components/SarvamAudioGenerator";
+import SoundBrowser from "../components/SoundBrowser";
+import StoryImages from "../components/StoryImages";
 import TagInput from "../components/TagInput";
-import { getVideoTags, uploadVideoAssets } from "../services/videoService";
+import { getMediaLibrary, getVideoTags, uploadVideoAssets } from "../services/videoService";
 
 export default function CreateVideo() {
   const navigate = useNavigate();
@@ -16,18 +18,33 @@ export default function CreateVideo() {
   const [tagInput, setTagInput] = useState("");
   const [tagSuggestions, setTagSuggestions] = useState([]);
   const [audio, setAudio] = useState(null);
-  const [images, setImages] = useState([]);
+  const [music, setMusic] = useState(null);
+  const [soundId, setSoundId] = useState("");
+  const [musicVolume, setMusicVolume] = useState(0.2);
+  const [soundLibrary, setSoundLibrary] = useState([]);
+  const [libraryImages, setLibraryImages] = useState([]);
+  const [watermarkText, setWatermarkText] = useState("Bhakti Aradhna");
+  const [soundSearch, setSoundSearch] = useState("");
+  const [showAllSounds, setShowAllSounds] = useState(false);
+  const [storyImages, setStoryImages] = useState([]);
   const [thumbnail, setThumbnail] = useState(null);
   const [thumbnailPreview, setThumbnailPreview] = useState("");
   const [audioError, setAudioError] = useState("");
+  const [musicError, setMusicError] = useState("");
   const [imageError, setImageError] = useState("");
   const [error, setError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const canContinue = Boolean(title.trim() && title.trim().length <= 120 && script.trim() && audio && images.length);
+  const canContinue = Boolean(title.trim() && title.trim().length <= 120 && script.trim() && audio && storyImages.length > 0);
+  const visibleSounds = useMemo(() => {
+    const query = soundSearch.trim().toLowerCase();
+    const matches = query ? soundLibrary.filter((sound) => `${sound.name} ${sound.category} ${sound.description} ${(sound.tags || []).join(" ")}`.toLowerCase().includes(query)) : soundLibrary;
+    return query || showAllSounds ? matches : matches.slice(0, 4);
+  }, [soundLibrary, soundSearch, showAllSounds]);
 
   useEffect(() => {
     getVideoTags().then(setTagSuggestions).catch(() => setTagSuggestions([]));
+    getMediaLibrary().then((library) => { setSoundLibrary(library.sounds || []); setLibraryImages(library.images || []); }).catch(() => { setSoundLibrary([]); setLibraryImages([]); });
   }, []);
   useEffect(() => {
     if (!thumbnail) { setThumbnailPreview(""); return undefined; }
@@ -41,7 +58,11 @@ export default function CreateVideo() {
     if (!canContinue || uploading) return;
     setUploading(true); setError(""); setProgress(0);
     try {
-      const project = await uploadVideoAssets({ title: title.trim(), tags, script: script.trim(), audio, images, thumbnail }, setProgress);
+      let uploadedImageIndex = 0;
+      const imageOrder = storyImages.map((item) => item.kind === "upload" ? `upload:${uploadedImageIndex++}` : `library:${item.image.id}`);
+      const images = storyImages.filter((item) => item.kind === "upload").map((item) => item.file);
+      const libraryImageIds = storyImages.filter((item) => item.kind === "library").map((item) => item.image.id);
+      const project = await uploadVideoAssets({ title: title.trim(), tags, script: script.trim(), audio, music, soundId, musicVolume, images, libraryImageIds, imageOrder, watermarkText, thumbnail }, setProgress);
       toast.success("Project uploaded successfully.");
       navigate(`/video/${project.projectId}`, { state: { project } });
     } catch (uploadError) { toast.error(uploadError.message || "Upload failed. Please try again."); setError(uploadError.message || "Upload failed. Please try again."); }
@@ -68,10 +89,11 @@ export default function CreateVideo() {
         </label>
       </section>
       <ScriptEditor value={script} onChange={setScript} disabled={uploading} />
-      <div className="grid gap-5 lg:grid-cols-2"><AudioUploader file={audio} onChange={setAudio} disabled={uploading} error={audioError} onError={setAudioError} /><ImageUploader files={images} onChange={setImages} disabled={uploading} error={imageError} onError={setImageError} /></div>
+      <section className="rounded-xl border border-white/10 bg-[#151823] p-5 shadow-sm md:p-6"><div className="mb-3 flex items-center justify-between gap-4"><div><h2 className="font-semibold text-white">Channel watermark</h2><p className="mt-1 text-xs text-slate-500">Small, vibrant label in the top-right corner of the video. Leave blank to hide it.</p></div><span className="rounded-full border border-amber-300/30 bg-gradient-to-r from-amber-400/15 to-fuchsia-400/15 px-3 py-1.5 text-xs font-bold text-amber-200 shadow-[0_0_18px_rgba(251,191,36,0.12)]">{watermarkText.trim() || "Preview"}</span></div><input value={watermarkText} onChange={(event) => setWatermarkText(event.target.value)} maxLength={40} placeholder="Bhakti Aradhna" disabled={uploading} className="w-full rounded-lg border border-white/10 bg-[#0B0D14] px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-amber-400/60" /><p className="mt-2 text-right text-[11px] text-slate-500">{watermarkText.length}/40</p></section>
+      <div className="grid gap-5 lg:grid-cols-2"><div className="space-y-5"><SarvamAudioGenerator script={script} disabled={uploading} librarySounds={soundLibrary} onLibraryChanged={async () => { const library = await getMediaLibrary(); setSoundLibrary(library.sounds || []); }} onGenerated={(file) => { setAudio(file); setAudioError(""); }} /><AudioUploader file={audio} onChange={setAudio} disabled={uploading} error={audioError} onError={setAudioError} /><SoundBrowser sounds={visibleSounds} totalCount={soundLibrary.length} query={soundSearch} onQueryChange={(value) => { setSoundSearch(value); setShowAllSounds(false); }} showAll={showAllSounds} onShowAll={() => setShowAllSounds((shown) => !shown)} selectedId={soundId} onSelect={(id) => { setSoundId(id); setMusic(null); }} disabled={uploading} /><AudioUploader file={music} onChange={(file) => { setMusic(file); if (file) setSoundId(""); }} disabled={uploading} error={musicError} onError={setMusicError} title="Upload your own music (optional)" description="MP3, WAV, or M4A · max 50 MB" />{(music || soundId) && <label className="block rounded-xl border border-white/10 bg-[#151823] p-5 text-sm text-slate-200">Background sound volume <span className="float-right text-indigo-300">{Math.round(musicVolume * 100)}%</span><input type="range" min="5" max="40" step="1" value={Math.round(musicVolume * 100)} onChange={(event) => setMusicVolume(Number(event.target.value) / 100)} disabled={uploading} className="mt-3 w-full accent-indigo-500" /><span className="text-xs text-slate-500">Narration stays at full volume. Default: 20%.</span></label>}</div><StoryImages items={storyImages} onChange={setStoryImages} libraryImages={libraryImages} disabled={uploading} onError={setImageError} error={imageError} /></div>
       {error && <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-300"><AlertCircle size={18} className="mt-0.5 shrink-0" />{error}</div>}
       {uploading && <div className="rounded-xl border border-white/10 bg-[#151823] p-4"><div className="mb-2 flex justify-between text-xs text-slate-300"><span>Uploading your assets…</span><span>{progress}%</span></div><div className="h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-indigo-500 transition-[width]" style={{ width: `${progress}%` }} /></div></div>}
-      <footer className="flex flex-col-reverse items-stretch justify-between gap-4 border-t border-white/5 pt-6 sm:flex-row sm:items-center"><p className="text-xs text-slate-500">{!canContinue ? "Add a title, script, one audio file, and at least one image to continue." : "Your images will be kept in the order shown."}</p><button type="submit" disabled={!canContinue || uploading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">{uploading ? <><LoaderCircle size={18} className="animate-spin" /> Uploading {progress}%</> : <> <UploadCloud size={18} /> Continue to Scene Editor <ArrowRight size={17} /></>}</button></footer>
+      <footer className="flex flex-col-reverse items-stretch justify-between gap-4 border-t border-white/5 pt-6 sm:flex-row sm:items-center"><p className="text-xs text-slate-500">{!canContinue ? "Add a title, script, one audio file, and at least one image to continue." : "Drag the story image cards to set their order."}</p><button type="submit" disabled={!canContinue || uploading} className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/20 transition hover:-translate-y-0.5 hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">{uploading ? <><LoaderCircle size={18} className="animate-spin" /> Uploading {progress}%</> : <> <UploadCloud size={18} /> Continue to Scene Editor <ArrowRight size={17} /></>}</button></footer>
     </form>
   </main>;
 }

@@ -14,7 +14,7 @@ const audioTypes = new Map([[".mp3", ["audio/mpeg", "audio/mp3"]], [".wav", ["au
 const imageTypes = new Map([[".jpg", ["image/jpeg"]], [".jpeg", ["image/jpeg"]], [".png", ["image/png"]], [".webp", ["image/webp"]]]);
 
 const diskStorage = multer.diskStorage({
-  destination(req, file, callback) { callback(null, file.fieldname === "audio" ? audioDirectory : imageDirectory); },
+  destination(req, file, callback) { callback(null, ["audio", "music"].includes(file.fieldname) ? audioDirectory : imageDirectory); },
   filename(req, file, callback) {
     const extension = path.extname(file.originalname).toLowerCase();
     callback(null, `${crypto.randomUUID()}${extension}`);
@@ -23,7 +23,7 @@ const diskStorage = multer.diskStorage({
 
 function fileFilter(req, file, callback) {
   const extension = path.extname(file.originalname).toLowerCase();
-  const allowedTypes = file.fieldname === "audio" ? audioTypes : ["images", "thumbnail"].includes(file.fieldname) ? imageTypes : null;
+  const allowedTypes = ["audio", "music"].includes(file.fieldname) ? audioTypes : ["images", "thumbnail"].includes(file.fieldname) ? imageTypes : null;
   if (!allowedTypes || !allowedTypes.has(extension) || !allowedTypes.get(extension).includes(file.mimetype.toLowerCase())) {
     return callback(new multer.MulterError("LIMIT_UNEXPECTED_FILE", file.fieldname));
   }
@@ -33,5 +33,25 @@ function fileFilter(req, file, callback) {
 export const uploadAssets = multer({
   storage: diskStorage,
   fileFilter,
-  limits: { fileSize: 50 * 1024 * 1024, files: 32, fields: 5, fieldSize: 100 * 1024 },
-}).fields([{ name: "audio", maxCount: 1 }, { name: "images", maxCount: 30 }, { name: "thumbnail", maxCount: 1 }]);
+  limits: { fileSize: 50 * 1024 * 1024, files: 34, fields: 10, fieldSize: 100 * 1024 },
+}).fields([{ name: "audio", maxCount: 1 }, { name: "music", maxCount: 1 }, { name: "images", maxCount: 30 }, { name: "thumbnail", maxCount: 1 }]);
+
+function libraryUploader(kind) {
+  const allowedTypes = kind === "sound" ? audioTypes : imageTypes;
+  const destination = kind === "sound" ? audioDirectory : imageDirectory;
+  return multer({
+    storage: multer.diskStorage({
+      destination(_req, _file, callback) { callback(null, destination); },
+      filename(_req, file, callback) { callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`); },
+    }),
+    fileFilter(_req, file, callback) {
+      const extension = path.extname(file.originalname).toLowerCase();
+      if (!allowedTypes.has(extension) || !allowedTypes.get(extension).includes(file.mimetype.toLowerCase())) return callback(new multer.MulterError("LIMIT_UNEXPECTED_FILE", "file"));
+      callback(null, true);
+    },
+    limits: { fileSize: kind === "sound" ? 50 * 1024 * 1024 : 20 * 1024 * 1024, files: 1, fields: 2, fieldSize: 100 * 1024 },
+  }).single("file");
+}
+
+export const uploadLibrarySound = libraryUploader("sound");
+export const uploadLibraryImage = libraryUploader("image");

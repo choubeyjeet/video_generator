@@ -316,6 +316,10 @@ async function renderJob(projectId, project) {
       fps: generated.fps,
       durationInFrames: generated.durationInFrames,
       audioUrl: new URL(project.audio.url, `${assetBase}/`).href,
+      musicUrl: project.backgroundMusic?.url ? new URL(project.backgroundMusic.url, `${assetBase}/`).href : "",
+      ...(project.backgroundMusic?.soundId ? { musicUrl: new URL(`/api/videos/sounds/${project.backgroundMusic.soundId}`, `${assetBase}/`).href } : {}),
+      musicVolume: Math.max(0, Math.min(0.4, Number(project.backgroundMusic?.volume) || 0.2)),
+      watermarkText: typeof project.watermarkText === "string" ? project.watermarkText : "Bhakti Aradhna",
       scenes: generated.scenes.map((scene, order) => ({
         ...scene,
         order,

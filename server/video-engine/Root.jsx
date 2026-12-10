@@ -8,7 +8,7 @@ export const Root = () => <Composition
   height={1920}
   fps={30}
   durationInFrames={30}
-  defaultProps={{ scenes: [], audioUrl: "", durationInFrames: 30, fps: 30 }}
+  defaultProps={{ scenes: [], audioUrl: "", musicUrl: "", musicVolume: 0.2, watermarkText: "Bhakti Aradhna", durationInFrames: 30, fps: 30 }}
   calculateMetadata={({ props }) => ({
     width: 1080,
     height: 1920,

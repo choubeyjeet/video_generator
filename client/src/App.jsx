@@ -9,6 +9,7 @@ const SceneEditor = lazy(() => import("./pages/SceneEditor"));
 const Projects = lazy(() => import("./pages/Projects"));
 const VideoGeneration = lazy(() => import("./pages/VideoGeneration"));
 const YoutubeStudio = lazy(() => import("./pages/YoutubeStudio"));
+const Settings = lazy(() => import("./pages/Settings"));
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
             <Route path="/projects" element={<Projects />} />
             <Route path="/video/:projectId" element={<VideoGeneration />} />
             <Route path="/youtube-studio" element={<YoutubeStudio />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
         </Routes>
       </Suspense>
