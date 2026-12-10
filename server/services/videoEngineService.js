@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -202,7 +203,7 @@ async function verifyRenderedVideo(filePath) {
   let probe;
   try {
     const { stdout } = await execFileAsync(
-      process.env.FFPROBE_PATH || "ffprobe",
+      process.env.FFPROBE_PATH || (process.platform === "darwin" && existsSync("/opt/homebrew/bin/ffprobe") ? "/opt/homebrew/bin/ffprobe" : "ffprobe"),
       [
         "-v",
         "error",

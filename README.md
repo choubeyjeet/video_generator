@@ -1,5 +1,17 @@
 # AI Shorts Studio
 
+## Copy image prompts from Excel (macOS)
+
+The helper in `tools/chatgpt_image_batch.py` reads prompts from the first column of an `.xlsx` file and copies them to the clipboard one at a time. Paste each into your regular ChatGPT conversation, then save the generated image as `scene_N.png` in Downloads. This avoids automating the sign-in flow.
+
+Run from the project root; no extra Python packages are needed:
+
+```bash
+python3 tools/chatgpt_image_batch.py "/Users/jitendersingh/Downloads/Neem_Karoli_Baba_60sec_One_Column_Image_Prompts.xlsx"
+```
+
+Keep your regular ChatGPT conversation open. The script pauses after each prompt while you generate and save the image.
+
 ## Local automatic video generation
 
 Video generation runs locally: Faster-Whisper analyzes the uploaded narration, then Remotion renders the script subtitles, ordered images, and the complete narration into a 1080 × 1920, 30 FPS H.264/AAC MP4. No external AI API is used.

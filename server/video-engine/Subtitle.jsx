@@ -2,6 +2,7 @@ import { AbsoluteFill, interpolate } from "remotion";
 import { cinematicTheme } from "./theme";
 
 const IMPORTANT_WORDS = new Set(["hanuman", "shakti", "sita", "jamvant", "ram", "hanumanji", "हनुमान", "शक्ति", "सीता", "जामवंत", "सूर्य", "जय", "बजरंगबली"]);
+const CAPTION_COLORS = ["#ffffff", "#7de8ff", "#ffd166", "#ff8fab", "#b8a1ff"];
 const normalizedWord = (word) => word.normalize("NFC").toLocaleLowerCase().replace(/[\p{P}\p{S}]/gu, "");
 
 export const Subtitle = ({ cues = [], settings = {}, frame, fps, width, height }) => {
@@ -16,7 +17,7 @@ export const Subtitle = ({ cues = [], settings = {}, frame, fps, width, height }
   const configuredTextColor = /^#[0-9a-f]{6}$/i.test(settings.color || "") ? settings.color : cinematicTheme.textColor;
   return <AbsoluteFill style={{ alignItems: "center", paddingLeft: width * cinematicTheme.horizontalSafeMargin, paddingRight: width * cinematicTheme.horizontalSafeMargin, pointerEvents: "none", ...layout }}>
     <div style={{ maxWidth: "100%", padding: "14px 22px", borderRadius: 18, background: settings.background === false ? "transparent" : cinematicTheme.backgroundColor, color: configuredTextColor, textAlign: "center", fontFamily: cinematicTheme.fontFamily, fontWeight: 800, fontSize, lineHeight: 1.32, textShadow: cinematicTheme.textShadow, opacity: fade, overflowWrap: "anywhere" }}>
-      {cue.words.map((word, index) => <span key={`${index}-${word}`} style={{ color: IMPORTANT_WORDS.has(normalizedWord(word)) ? cinematicTheme.emphasisColor : configuredTextColor }}>{word}{index < cue.words.length - 1 ? " " : ""}</span>)}
+      {cue.words.map((word, index) => <span key={`${index}-${word}`} style={{ color: IMPORTANT_WORDS.has(normalizedWord(word)) ? cinematicTheme.emphasisColor : CAPTION_COLORS[index % CAPTION_COLORS.length] }}>{word}{index < cue.words.length - 1 ? " " : ""}</span>)}
     </div>
   </AbsoluteFill>;
 };

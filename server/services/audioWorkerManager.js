@@ -29,7 +29,7 @@ async function launchWorker() {
   const url = new URL(configuredUrl);
   if (!isLoopback(url)) return false;
 
-  const virtualenvPython = path.join(serverRoot, "audio-worker", ".venv", "bin", "python");
+  const virtualenvPython = path.join(serverRoot, "audio-worker", ".venv", "bin", "python3");
   let python = process.env.PYTHON_BIN || "python3";
   try { await fs.access(virtualenvPython); python = virtualenvPython; } catch { /* Use the configured system Python. */ }
 
