@@ -1,0 +1,58 @@
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { imageDirectory } from "../middleware/uploadMiddleware.js";
+import { saveLibraryAsset } from "../services/mediaLibraryStore.js";
+
+const MODEL = "@cf/black-forest-labs/flux-1-schnell";
+const MAX_PROMPT_LENGTH = 2048;
+
+const safeName = (value, fallback) => String(value || fallback).trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").slice(0, 100) || fallback;
+
+export const generateCloudflareLibraryImage = async (req, res) => {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !apiToken) return res.status(503).json({ success: false, message: "Cloudflare image generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to server/.env, then restart the server." });
+
+  const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
+  const name = safeName(req.body?.name, "Generated image");
+  const tags = Array.isArray(req.body?.tags) ? req.body.tags : [];
+  if (!prompt) return res.status(400).json({ success: false, message: "Each spreadsheet row needs an image prompt." });
+  if (prompt.length > MAX_PROMPT_LENGTH) return res.status(400).json({ success: false, message: `Image prompts must be ${MAX_PROMPT_LENGTH} characters or fewer.` });
+
+  const storedFilename = `${crypto.randomUUID()}.jpg`;
+  const destination = path.join(imageDirectory, storedFilename);
+  try {
+    const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${MODEL}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt, steps: 4 }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    let image;
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      const message = error.errors?.map((item) => item.message).filter(Boolean).join(", ");
+      return res.status(response.status === 429 ? 429 : 502).json({ success: false, message: message || "Cloudflare image generation failed." });
+    }
+    if (response.headers.get("content-type")?.includes("image/")) image = Buffer.from(await response.arrayBuffer());
+    else {
+      const data = await response.json().catch(() => ({}));
+      if (data.success === false) return res.status(502).json({ success: false, message: data.errors?.map((item) => item.message).filter(Boolean).join(", ") || "Cloudflare image generation failed." });
+      if (typeof data.result?.image !== "string") return res.status(502).json({ success: false, message: "Cloudflare did not return an image." });
+      image = Buffer.from(data.result.image, "base64");
+    }
+    if (!image.length || image.length > 20 * 1024 * 1024 || image[0] !== 0xff || image[1] !== 0xd8) return res.status(502).json({ success: false, message: "Cloudflare returned an invalid or oversized JPEG image." });
+
+    await fs.writeFile(destination, image, { flag: "wx" });
+    const asset = await saveLibraryAsset("image", {
+      originalname: `${name}.jpg`, filename: storedFilename, mimetype: "image/jpeg", size: image.length,
+    }, name, [...new Set(["cloudflare", "ai-generated", ...tags])]);
+    return res.status(201).json({ success: true, data: asset });
+  } catch (error) {
+    await fs.unlink(destination).catch(() => {});
+    console.error("Cloudflare image generation failed:", error.message);
+    const message = error.name === "TimeoutError" || error.name === "AbortError" ? "Cloudflare image generation timed out. Try again." : "Could not generate an image with Cloudflare.";
+    return res.status(502).json({ success: false, message });
+  }
+};

@@ -6,7 +6,7 @@ import { ensureAudioWorker } from "./audioWorkerManager.js";
 const normalizeToken = (value) => value.trim().normalize("NFC").toLocaleLowerCase().replace(/[\p{P}\p{S}]/gu, "");
 
 export const projectSourceSignature = (project) => crypto.createHash("sha256")
-  .update(JSON.stringify({ script: project.script, images: (project.images || []).map((image) => image.storedFilename) }))
+  .update(JSON.stringify({ script: project.script, ...(project.videoType === "long" ? { videoType: "long" } : {}), images: (project.images || []).map((image) => image.storedFilename) }))
   .digest("hex");
 
 function similarity(left, right) {
@@ -167,7 +167,7 @@ export function buildAutomaticScenes(project, transcription, { width = 1080, hei
       captionCues: createCaptionCues(words, startFrame, endFrame, fps),
       animation: motions[index % motions.length],
       transition: transitionKinds[index % transitionKinds.length],
-      imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1 },
+      imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1, brightness: 1, saturation: 1.2 },
     };
   });
   const warnings = [];
@@ -196,5 +196,6 @@ export async function analyzeAndGenerate(project) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `Speech analysis failed (${response.status}).`);
-  return buildAutomaticScenes(project, result);
+  const dimensions = project.videoType === "long" ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 };
+  return buildAutomaticScenes(project, result, dimensions);
 }

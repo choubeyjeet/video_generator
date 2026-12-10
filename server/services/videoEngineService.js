@@ -140,6 +140,8 @@ function applyAdvancedSceneEdits(generated, projectScenes) {
             horizontal: 50,
             vertical: 50,
             zoom: 1,
+            brightness: 1,
+            saturation: 1.2,
           },
         animation: savedScene.animation || base.animation || "none",
         transition: savedScene.transition || base.transition || "none",
@@ -196,7 +198,7 @@ async function getRenderBundle(onProgress) {
   return bundlePromise;
 }
 
-async function verifyRenderedVideo(filePath) {
+async function verifyRenderedVideo(filePath, expectedWidth, expectedHeight) {
   const stat = await fs.stat(filePath).catch(() => null);
   if (!stat?.isFile() || stat.size < 10_000)
     throw new Error("The renderer finished without creating a valid MP4 file.");
@@ -231,8 +233,8 @@ async function verifyRenderedVideo(filePath) {
   if (
     !video ||
     video.codec_name !== "h264" ||
-    video.width !== 1080 ||
-    video.height !== 1920 ||
+    video.width !== expectedWidth ||
+    video.height !== expectedHeight ||
     !audio ||
     audio.codec_name !== "aac" ||
     !Number.isFinite(duration) ||
@@ -240,7 +242,7 @@ async function verifyRenderedVideo(filePath) {
     !probe.format?.format_name?.includes("mp4")
   ) {
     throw new Error(
-      "The rendered file failed MP4 validation (expected 1080×1920 H.264 video with narration audio).",
+      `The rendered file failed MP4 validation (expected ${expectedWidth}×${expectedHeight} H.264 video with narration audio).`,
     );
   }
   return {
@@ -306,13 +308,15 @@ async function renderJob(projectId, project) {
     await persistJob(projectId, {
       status: "rendering",
       progress: 46,
-      message: "Rendering your vertical video…",
+      message: `Rendering your ${project.videoType === "long" ? "landscape" : "vertical"} video…`,
     });
     const assetBase = (
       process.env.ASSET_PUBLIC_URL ||
       `http://127.0.0.1:${process.env.PORT || 5000}`
     ).replace(/\/$/, "");
     const inputProps = {
+      width: generated.width || (project.videoType === "long" ? 1920 : 1080),
+      height: generated.height || (project.videoType === "long" ? 1080 : 1920),
       fps: generated.fps,
       durationInFrames: generated.durationInFrames,
       audioUrl: new URL(project.audio.url, `${assetBase}/`).href,
@@ -369,7 +373,7 @@ async function renderJob(projectId, project) {
       progress: 98,
       message: "Checking the rendered MP4…",
     });
-    const validation = await verifyRenderedVideo(outputPath);
+    const validation = await verifyRenderedVideo(outputPath, inputProps.width, inputProps.height);
     const resultUrl = `/renders/${projectId}/${jobId}.mp4`;
     project.generatedVideo = {
       jobId,

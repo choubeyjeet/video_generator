@@ -7,6 +7,7 @@ import { getMediaLibrary } from "../services/mediaLibraryStore.js";
 import { deleteLibraryImageAsset, deleteLibrarySoundAsset, listMediaLibrary, serveLibraryImage, serveLibrarySound, uploadLibraryImageAsset, uploadLibrarySoundAsset } from "../controllers/mediaLibraryController.js";
 import { uploadLibraryImage, uploadLibrarySound } from "../middleware/uploadMiddleware.js";
 import { generateSarvamSpeech } from "../controllers/speechController.js";
+import { generateCloudflareLibraryImage } from "../controllers/cloudflareImageController.js";
 
 const router = express.Router();
 const handleSingleUpload = (middleware) => (req, res, next) => middleware(req, res, (error) => error ? uploadErrorHandler(error, req, res, next) : next());
@@ -19,6 +20,7 @@ router.get("/library", listMediaLibrary);
 router.post("/library/sounds", handleSingleUpload(uploadLibrarySound), uploadLibrarySoundAsset);
 router.delete("/library/sounds/:assetId", deleteLibrarySoundAsset);
 router.post("/library/images", handleSingleUpload(uploadLibraryImage), uploadLibraryImageAsset);
+router.post("/library/images/generate", rateLimit({ windowMs: 15 * 60 * 1000, max: 20, keyPrefix: "cloudflare-images", message: "Image generation limit reached. Please wait before generating more images." }), generateCloudflareLibraryImage);
 router.delete("/library/images/:assetId", deleteLibraryImageAsset);
 router.get("/library/images/:assetId", serveLibraryImage);
 router.get("/sounds", async (_req, res) => {

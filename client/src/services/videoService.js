@@ -38,6 +38,12 @@ export const deleteVideoProject = (projectId) => requestProject(encodeURICompone
 export const getVideoTags = () => requestProject("tags");
 export const getVideoSounds = () => requestProject("sounds");
 export const getMediaLibrary = () => requestProject("library");
+export const generateLibraryImage = (payload) => requestApi("/videos/library/images/generate", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  timeoutMs: 150_000,
+  body: JSON.stringify(payload),
+});
 export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 300_000);
@@ -164,6 +170,7 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("title", payload.title);
   body.append("tags", JSON.stringify(payload.tags || []));
   body.append("script", payload.script);
+  body.append("videoType", payload.videoType || "shorts");
   body.append("audio", payload.audio);
   if (payload.music) body.append("music", payload.music);
   if (payload.soundId) body.append("soundId", payload.soundId);

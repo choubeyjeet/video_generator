@@ -9,7 +9,7 @@ import { findAvailableImage, findAvailableSound } from "../services/mediaLibrary
 const makeScene = (image) => ({
   id: crypto.randomUUID(), image: { ...image }, duration: 5,
   subtitle: { text: "", fontSize: 32, color: "#ffffff", position: "bottom", background: true },
-  imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1 },
+  imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1, brightness: 1, saturation: 1.2 },
   animation: "none", transition: "none",
 });
 
@@ -73,6 +73,7 @@ export const uploadVideoAssets = async (req, res) => {
   const project = {
     projectId,
     title,
+    videoType: req.body.videoType === "long" ? "long" : "shorts",
     tags,
     script,
     watermarkText: typeof req.body.watermarkText === "string" ? req.body.watermarkText.trim().slice(0, 40) : "Bhakti Aradhna",
@@ -176,6 +177,7 @@ export const getVideoProjects = async (req, res) => {
       projects: pageProjects.map((project) => ({
       projectId: project.projectId,
       title: project.title || "Untitled video project",
+      videoType: project.videoType === "long" ? "long" : "shorts",
       tags: project.tags || [],
       script: project.script,
       audio: project.audio,
@@ -379,6 +381,8 @@ export const updateVideoProject = async (req, res) => {
           horizontal: numberSetting(imageSettings.horizontal, 50, 0, 100),
           vertical: numberSetting(imageSettings.vertical, 50, 0, 100),
           zoom: numberSetting(imageSettings.zoom, 1, 0.5, 3),
+          brightness: numberSetting(imageSettings.brightness, 1, 0.5, 1.5),
+          saturation: numberSetting(imageSettings.saturation, 1.2, 0.5, 2),
         },
         animation: ["none", "slowZoomIn", "slowZoomOut", "panLeft", "panRight", "panUp", "panDown"].includes(input.animation) ? input.animation : "none",
         transition: ["none", "fade", "slideLeft", "slideRight"].includes(input.transition) ? input.transition : "none",

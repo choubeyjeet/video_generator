@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { GripVertical, ImagePlus, Search, Trash2 } from "lucide-react";
+import PromptImageGenerator from "./PromptImageGenerator";
 
 const MAX_SIZE = 20 * 1024 * 1024;
 const ACCEPTED = /\.(jpe?g|png|webp)$/i;
 const sizeLabel = (size) => size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
 
-export default function StoryImages({ items, onChange, libraryImages, disabled = false, onError, error }) {
+export default function StoryImages({ items, onChange, libraryImages, disabled = false, onError, error, onLibraryImagesRefresh }) {
   const [previews, setPreviews] = useState({});
   const [search, setSearch] = useState("");
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -34,6 +35,14 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
     if (selectedIds.has(image.id) || items.length >= 30) return;
     onError("");
     onChange([...items, { kind: "library", key: crypto.randomUUID(), image }]);
+  };
+  const addGeneratedImages = (images) => {
+    const alreadySelected = new Set(items.filter((item) => item.kind === "library").map((item) => item.image.id));
+    const additions = images.filter((image) => !alreadySelected.has(image.id)).slice(0, Math.max(0, 30 - items.length));
+    if (!additions.length) return;
+    onChange([...items, ...additions.map((image) => ({ kind: "library", key: crypto.randomUUID(), image }))]);
+    onError("");
+    void Promise.resolve(onLibraryImagesRefresh?.()).catch(() => {});
   };
   const dropLibraryImage = (event, index = items.length) => {
     const id = event.dataTransfer.getData("application/x-library-image");
@@ -69,6 +78,7 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
       })}
       {items.length < 30 && <label className={`flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#0B0D14] text-center transition hover:border-indigo-400/60 ${disabled ? "pointer-events-none opacity-60" : ""}`}><ImagePlus className="mb-2 text-slate-400" size={21} /><span className="text-xs font-medium text-slate-300">Upload images</span><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="sr-only" disabled={disabled} onChange={(event) => { addUploads(event.target.files || []); event.target.value = ""; }} /></label>}
     </div>
+    <PromptImageGenerator onAddImages={addGeneratedImages} disabled={disabled} availableSlots={30 - items.length} />
     {items.length > 1 && <p className="mt-3 text-xs text-slate-500">Drag any story image to change its position in the video.</p>}
     <div className="mt-6 border-t border-white/5 pt-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-medium text-slate-200">Add from your image library</h3><p className="mt-1 text-xs text-slate-500">Selected images join the ordered story images above.</p></div><label className="relative block w-52"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or tag" className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2 pl-8 pr-2 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
       {matches.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{matches.map((image) => {
