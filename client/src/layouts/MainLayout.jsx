@@ -3,10 +3,10 @@ import Sidebar from "../components/Sidebar";
 
 export default function MainLayout() {
   return (
-    <div className="flex h-screen overflow-hidden bg-[#090A12]">
+    <div className="flex min-h-screen bg-[#090A12]">
       <Sidebar />
 
-      <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
+      <main className="min-w-0 flex-1 overflow-x-hidden">
         <Outlet />
       </main>
     </div>

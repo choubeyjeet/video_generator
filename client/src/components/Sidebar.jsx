@@ -28,7 +28,7 @@ export default function Sidebar() {
   const toggleTheme = () => setTheme((current) => current === "dark" ? "light" : "dark");
 
   return (
-    <aside className="flex h-screen w-[252px] shrink-0 flex-col overflow-hidden border-r border-white/5 bg-[#11131B] px-5 py-5">
+    <aside className="sticky top-0 flex h-screen w-[252px] shrink-0 flex-col overflow-hidden border-r border-white/5 bg-[#11131B] px-5 py-5">
       <div className="mb-9 flex items-center gap-3 px-1">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#7257FF] to-[#4A35C8] shadow-lg shadow-indigo-950/30">
           <Clapperboard size={22} className="text-white" />
