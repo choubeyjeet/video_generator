@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Settings,
   Clapperboard,
+  FlaskConical,
   Moon,
   Sun,
 } from "lucide-react";
@@ -15,6 +16,7 @@ const menuItems = [
   { title: "Create Video", path: "/create", icon: PlusCircle },
   { title: "My Projects", path: "/projects", icon: FolderOpen },
   { title: "YouTube Studio", path: "/youtube-studio", icon: Clapperboard },
+  { title: "Advanced", path: "/advanced", icon: FlaskConical },
 ];
 
 export default function Sidebar() {

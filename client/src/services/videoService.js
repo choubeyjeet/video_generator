@@ -45,6 +45,13 @@ export const generateLibraryImage = (payload) => requestApi("/videos/library/ima
   body: JSON.stringify(payload),
 });
 export const getCloudflareImageAccounts = () => requestApi("/videos/library/images/accounts");
+export const getBrowserTestStatus = () => requestApi("/browser-test/status");
+export const startBrowserTest = (payload) => requestApi("/browser-test/start", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(payload),
+});
+export const stopBrowserTest = () => requestApi("/browser-test/stop", { method: "POST" });
 export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 300_000);

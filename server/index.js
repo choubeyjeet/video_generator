@@ -8,6 +8,7 @@ import { rateLimit } from "./middleware/rateLimit.js";
 dotenv.config();
 const { default: videoRoutes } = await import("./routes/videoRoutes.js");
 const { default: youtubeRoutes } = await import("./routes/youtubeRoutes.js");
+const { default: browserTestRoutes } = await import("./routes/browserTestRoutes.js");
 
 const app = express();
 app.disable("x-powered-by");
@@ -53,6 +54,7 @@ app.get("/api/health", (req, res) => {
 
 app.use("/api/videos", videoRoutes);
 app.use("/api/youtube", youtubeRoutes);
+app.use("/api/browser-test", browserTestRoutes);
 
 const PORT = process.env.PORT || 5000;
 
