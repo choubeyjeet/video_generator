@@ -7,17 +7,24 @@ import { getVideoGenerationResult, getVideoGenerationStatus, startVideoGeneratio
 import { findAvailableImage, findAvailableSound } from "../services/mediaLibraryStore.js";
 import { projectSourceSignature } from "../services/audioAnalysisService.js";
 
-const makeScene = (image) => ({
+const makeScene = (image, atmosphere = "none") => ({
   id: crypto.randomUUID(), image: { ...image }, duration: 5,
   subtitle: { text: "", fontSize: 32, color: "#ffffff", position: "bottom", background: true },
   imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1, brightness: 1, saturation: 1.2 },
   animation: "none", transition: "none",
+  atmosphere,
 });
 
 const validProjectId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || "");
 const normalizeTags = (value) => {
   const source = Array.isArray(value) ? value : [];
   return [...new Set(source.map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 15);
+};
+const projectPublicationStatus = (project) => project.publicationStatus || (project.youtube?.videoId ? "published" : project.generatedVideo ? "ready" : "draft");
+const projectSceneStats = (project) => {
+  const scenes = project.scenes?.length ? project.scenes : project.generated?.scenes || [];
+  const sceneDuration = scenes.reduce((sum, scene) => sum + (Number(scene.duration) || 0), 0);
+  return { sceneCount: scenes.length, totalDuration: sceneDuration || project.totalDuration || project.generated?.duration || 0 };
 };
 
 export const uploadVideoAssets = async (req, res) => {
@@ -83,6 +90,8 @@ export const uploadVideoAssets = async (req, res) => {
     images: [],
     thumbnail: thumbnail ? publicAsset(thumbnail, "images") : null,
   };
+  const requestedAtmosphere = typeof req.body.atmosphere === "string" ? req.body.atmosphere : "none";
+  const defaultAtmosphere = ["none", "snow", "rain", "sunlight", "starsDown", "starsUp", "sparkles", "petals", "fireflies", "mist"].includes(requestedAtmosphere) ? requestedAtmosphere : "none";
   if (music) project.backgroundMusic = { ...publicAsset(music, "audio"), volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound?.builtin) project.backgroundMusic = { soundId: selectedSoundId, volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound) {
@@ -121,7 +130,7 @@ export const uploadVideoAssets = async (req, res) => {
   uploadedImageAssets.forEach((image, index) => { if (!usedImageKeys.has(`upload:${index}`)) orderedImages.push(image); });
   for (const [id, image] of projectLibraryImages) if (!usedImageKeys.has(`library:${id}`)) orderedImages.push(image);
   project.images = orderedImages.map((image, order) => ({ ...image, order }));
-  project.scenes = project.images.map(makeScene);
+  project.scenes = project.images.map((image) => makeScene(image, defaultAtmosphere));
   project.totalDuration = project.scenes.reduce((total, scene) => total + scene.duration, 0);
   project.createdAt = new Date().toISOString();
   project.updatedAt = project.createdAt;
@@ -157,7 +166,7 @@ export const getVideoProjects = async (req, res) => {
     let projects = await listProjects();
     if (status !== "all") {
       projects = projects.filter((project) => {
-        const publicationStatus = project.publicationStatus || (project.youtube?.videoId ? "published" : project.generatedVideo ? "ready" : "draft");
+        const publicationStatus = projectPublicationStatus(project);
         return status === "draft" ? !["published", "scheduled"].includes(publicationStatus) : publicationStatus === status;
       });
     }
@@ -167,9 +176,18 @@ export const getVideoProjects = async (req, res) => {
     projects.sort((a, b) => sort === "oldest"
       ? new Date(a.createdAt) - new Date(b.createdAt)
       : sort === "duration"
-        ? (b.generated?.duration || b.totalDuration || 0) - (a.generated?.duration || a.totalDuration || 0)
+        ? projectSceneStats(b).totalDuration - projectSceneStats(a).totalDuration
         : new Date(b.updatedAt || b.createdAt) - new Date(a.updatedAt || a.createdAt));
     const total = projects.length;
+    const summary = projects.reduce((counts, project) => {
+      const publicationStatus = projectPublicationStatus(project);
+      counts.total += 1;
+      if (publicationStatus === "draft") counts.drafts += 1;
+      if (publicationStatus === "ready") counts.ready += 1;
+      if (publicationStatus === "scheduled") counts.scheduled += 1;
+      if (publicationStatus === "published") counts.published += 1;
+      return counts;
+    }, { total: 0, drafts: 0, ready: 0, scheduled: 0, published: 0 });
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const currentPage = Math.min(page, totalPages);
     const start = (currentPage - 1) * limit;
@@ -183,11 +201,10 @@ export const getVideoProjects = async (req, res) => {
       script: project.script,
       audio: project.audio,
       thumbnail: project.thumbnail || project.scenes?.[0]?.image || project.images?.[0] || null,
-      sceneCount: project.generated?.scenes?.length || project.scenes?.length || 0,
-      totalDuration: project.generated?.duration || project.totalDuration || 0,
+      ...projectSceneStats(project),
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
-      publicationStatus: project.publicationStatus || (project.youtube?.videoId ? "published" : project.generatedVideo ? "ready" : "draft"),
+      publicationStatus: projectPublicationStatus(project),
       youtubeVideoId: project.youtube?.videoId || null,
       youtubeUrl: project.youtube?.url || null,
       publishedAt: project.youtube?.publishedAt || null,
@@ -195,6 +212,7 @@ export const getVideoProjects = async (req, res) => {
       visibility: project.youtube?.privacyStatus || null,
       generatedAt: project.generatedVideo?.generatedAt || project.generatedAt || null,
       })),
+      summary,
       pagination: { page: currentPage, limit, total, totalPages },
     } });
   } catch (error) {
@@ -387,6 +405,7 @@ export const updateVideoProject = async (req, res) => {
         },
         animation: ["none", "slowZoomIn", "slowZoomOut", "panLeft", "panRight", "panUp", "panDown"].includes(input.animation) ? input.animation : "none",
         transition: ["none", "fade", "slideLeft", "slideRight"].includes(input.transition) ? input.transition : "none",
+        atmosphere: ["none", "snow", "rain", "sunlight", "starsDown", "starsUp", "sparkles", "petals", "fireflies", "mist"].includes(input.atmosphere) ? input.atmosphere : "none",
       });
     }
     project.scenes = normalizedScenes;

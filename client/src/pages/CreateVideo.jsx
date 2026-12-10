@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, ArrowRight, FileText, ImagePlus, LoaderCircle, Tags, UploadCloud } from "lucide-react";
+import { AlertCircle, ArrowRight, FileText, ImagePlus, LoaderCircle, Sparkles, Tags, UploadCloud } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import ScriptEditor from "../components/ScriptEditor";
@@ -15,6 +15,7 @@ export default function CreateVideo() {
   const [script, setScript] = useState("");
   const [title, setTitle] = useState("");
   const [videoType, setVideoType] = useState("shorts");
+  const [atmosphere, setAtmosphere] = useState("none");
   const [tags, setTags] = useState([]);
   const [tagInput, setTagInput] = useState("");
   const [tagSuggestions, setTagSuggestions] = useState([]);
@@ -63,7 +64,7 @@ export default function CreateVideo() {
       const imageOrder = storyImages.map((item) => item.kind === "upload" ? `upload:${uploadedImageIndex++}` : `library:${item.image.id}`);
       const images = storyImages.filter((item) => item.kind === "upload").map((item) => item.file);
       const libraryImageIds = storyImages.filter((item) => item.kind === "library").map((item) => item.image.id);
-      const project = await uploadVideoAssets({ title: title.trim(), videoType, tags, script: script.trim(), audio, music, soundId, musicVolume, images, libraryImageIds, imageOrder, watermarkText, thumbnail }, setProgress);
+      const project = await uploadVideoAssets({ title: title.trim(), videoType, atmosphere, tags, script: script.trim(), audio, music, soundId, musicVolume, images, libraryImageIds, imageOrder, watermarkText, thumbnail }, setProgress);
       toast.success("Project uploaded successfully.");
       navigate(`/video/${project.projectId}`, { state: { project } });
     } catch (uploadError) { toast.error(uploadError.message || "Upload failed. Please try again."); setError(uploadError.message || "Upload failed. Please try again."); }
@@ -84,6 +85,7 @@ export default function CreateVideo() {
           {[{ id: "shorts", title: "YouTube Shorts", detail: "Vertical · 9:16 · 1080 × 1920" }, { id: "long", title: "YouTube long video", detail: "Landscape · 16:9 · 1920 × 1080" }].map((option) => <button key={option.id} type="button" onClick={() => setVideoType(option.id)} disabled={uploading} aria-pressed={videoType === option.id} className={`flex items-center gap-4 rounded-xl border p-4 text-left transition ${videoType === option.id ? "border-indigo-400 bg-indigo-500/10 ring-1 ring-indigo-400/30" : "border-white/10 hover:border-white/25"}`}><span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-[#0B0D14]"><span className={`block rounded border-2 ${option.id === "shorts" ? "h-10 w-7" : "h-7 w-12"} ${videoType === option.id ? "border-indigo-300" : "border-slate-500"}`} /></span><span><span className="block text-sm font-semibold text-white">{option.title}</span><span className="mt-1 block text-xs text-slate-400">{option.detail}</span></span></button>)}
         </div>
       </section>
+      <section className="rounded-xl border border-white/10 bg-[#151823] p-5 shadow-sm md:p-6"><div className="mb-4 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-lg bg-indigo-500/10 text-indigo-300"><Sparkles size={19} /></span><div><h2 className="font-semibold text-white">Visual effects</h2><p className="mt-1 text-xs text-slate-500">Choose a subtle animated look for your scenes. You can customize each scene in the editor.</p></div></div><label className="block text-xs font-medium text-slate-400">Default scene effect<select value={atmosphere} onChange={(event) => setAtmosphere(event.target.value)} disabled={uploading} className="mt-2 w-full rounded-lg border border-white/10 bg-[#0B0D14] px-3 py-3 text-sm text-white outline-none focus:border-indigo-500"><option value="none">No effect</option><option value="snow">Gentle snowfall</option><option value="rain">Soft rain</option><option value="sunlight">Warm sunlight rays</option><option value="starsDown">Stars drifting down</option><option value="starsUp">Stars floating up</option><option value="sparkles">Golden sparkles</option><option value="petals">Falling petals</option><option value="fireflies">Glowing fireflies</option><option value="mist">Drifting mist</option></select></label></section>
       <section className="rounded-xl border border-white/10 bg-[#151823] p-5 shadow-sm md:p-6">
         <div className="mb-3 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-lg bg-indigo-500/10 text-indigo-300"><Tags size={19} /></span><div><h2 className="font-semibold text-white">Video tags</h2><p className="text-xs text-slate-500">Help organize your videos and find them quickly later.</p></div></div>
         <TagInput tags={tags} value={tagInput} suggestions={tagSuggestions} onChange={setTags} onValueChange={setTagInput} disabled={uploading} />

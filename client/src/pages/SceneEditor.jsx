@@ -48,6 +48,7 @@ export default function SceneEditor() {
       imageSettings: { ...(selectedScene?.imageSettings || { fit: "cover", horizontal: 50, vertical: 50, zoom: 1, brightness: 1, saturation: 1.2 }) },
       animation: selectedScene?.animation || "none",
       transition: selectedScene?.transition || "none",
+      atmosphere: selectedScene?.atmosphere || "none",
     }));
     if (!additions.length) return;
     changeScenes([...scenes, ...additions]);

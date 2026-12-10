@@ -192,6 +192,7 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("tags", JSON.stringify(payload.tags || []));
   body.append("script", payload.script);
   body.append("videoType", payload.videoType || "shorts");
+  body.append("atmosphere", payload.atmosphere || "none");
   body.append("audio", payload.audio);
   if (payload.music) body.append("music", payload.music);
   if (payload.soundId) body.append("soundId", payload.soundId);
