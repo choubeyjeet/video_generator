@@ -22,7 +22,7 @@ router.get("/status", async (_req, res) => {
   return res.json({ success: true, data: await getBrowserTestStatus() });
 });
 
-router.post("/start", rateLimit({ windowMs: 5 * 60 * 1000, max: 10, keyPrefix: "browser-tests" }), async (req, res) => {
+router.post("/start", rateLimit({ windowMs: 5 * 60 * 1000, max: 10, keyPrefix: "browser-tests", message: "Browser test start limit reached. Wait a few minutes before starting another run." }), async (req, res) => {
   let url;
   try { url = normalizeHttpUrl(req.body?.url); } catch (error) { return res.status(400).json({ success: false, message: error.message }); }
   const durationSeconds = Number(req.body?.durationSeconds);

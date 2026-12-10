@@ -8,8 +8,11 @@ const cleanupInterval = setInterval(() => {
 }, 60_000);
 cleanupInterval.unref?.();
 
-export function rateLimit({ windowMs = 15 * 60 * 1000, max = 120, message = "Too many requests. Please try again later.", keyPrefix = "api" } = {}) {
+const isLoopback = (address = "") => address === "::1" || address === "127.0.0.1" || address.startsWith("127.") || address.startsWith("::ffff:127.");
+
+export function rateLimit({ windowMs = 15 * 60 * 1000, max = 1200, message = "Too many requests. Please try again later.", keyPrefix = "api", skipLoopback = false } = {}) {
   return (req, res, next) => {
+    if (skipLoopback && isLoopback(req.socket.remoteAddress || req.ip)) return next();
     const key = `${keyPrefix}:${req.ip}`;
     const now = Date.now();
     let bucket = buckets.get(key);

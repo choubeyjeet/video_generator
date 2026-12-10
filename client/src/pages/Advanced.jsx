@@ -18,20 +18,36 @@ export default function Advanced() {
 
   useEffect(() => {
     let active = true;
+    getBrowserTestStatus().then((status) => {
+      if (active) setSession(status.active ? status : null);
+      if (active && status.error) setError(status.error);
+    }).catch((statusError) => { if (active) setError(statusError.message); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    let active = true;
     const refresh = async () => {
       try {
         const status = await getBrowserTestStatus();
-        if (active) setSession(status.active ? status : null);
-        if (active && status.error) setError(status.error);
-      } catch (statusError) {
-        if (active && !session) setError(statusError.message);
-      }
+        if (!active) return;
+        setSession(status.active ? status : null);
+        if (status.error) setError(status.error);
+      } catch (statusError) { if (active) setError(statusError.message); }
     };
-    void refresh();
-    const poll = window.setInterval(refresh, 2000);
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => { active = false; window.clearInterval(poll); window.clearInterval(tick); };
-  }, []);
+    const poll = window.setInterval(refresh, 30_000);
+    return () => { active = false; window.clearInterval(poll); };
+  }, [session?.startedAt, session?.currentIteration, session?.closesAt]);
+
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      if (session && session.currentIteration >= session.repeatCount && remainingSeconds(session, timestamp) === 0) setSession(null);
+    }, 1000);
+    return () => window.clearInterval(tick);
+  }, [session?.currentIteration, session?.repeatCount, session?.closesAt]);
 
   const remaining = useMemo(() => remainingSeconds(session, now), [session, now]);
   const start = async (event) => {

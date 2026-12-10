@@ -41,7 +41,7 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json({ limit: "1mb" }));
-app.use("/api", rateLimit());
+app.use("/api", rateLimit({ skipLoopback: true }));
 app.use("/uploads", express.static(path.join(serverDirectory, "storage"), { fallthrough: false, maxAge: "1d" }));
 app.use("/renders", express.static(path.join(serverDirectory, "storage", "renders"), { fallthrough: false, maxAge: "1d" }));
 
