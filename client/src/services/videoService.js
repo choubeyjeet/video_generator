@@ -109,11 +109,14 @@ export const uploadYoutubeVideo = (payload, onProgress = () => {}) => new Promis
   };
   request.send(body);
 });
-export const updateYoutubeVideo = (videoId, payload) => requestApi(`/youtube/videos/${encodeURIComponent(videoId)}`, {
-  method: "PUT",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ ...payload, tags: payload.tags || [] }),
-});
+export const updateYoutubeVideo = (videoId, payload) => {
+  const body = new FormData();
+  Object.entries({ ...payload, tags: JSON.stringify(payload.tags || []) }).forEach(([key, value]) => {
+    if (key !== "thumbnail" && value !== undefined && value !== null) body.append(key, value);
+  });
+  if (payload.thumbnail) body.append("thumbnail", payload.thumbnail);
+  return requestApi(`/youtube/videos/${encodeURIComponent(videoId)}`, { method: "PUT", body });
+};
 export const deleteYoutubeVideo = (videoId) => requestApi(`/youtube/videos/${encodeURIComponent(videoId)}`, { method: "DELETE" });
 export const saveVideoProject = (projectId, scenes) => requestProject(encodeURIComponent(projectId), {
   method: "PUT",

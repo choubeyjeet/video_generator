@@ -40,3 +40,9 @@ export const uploadYoutubeVideoFile = multer({
   fileFilter,
   limits: { fileSize: 2 * 1024 * 1024 * 1024, files: 2, fields: 8, fieldSize: 200 * 1024 },
 }).fields([{ name: "video", maxCount: 1 }, { name: "thumbnail", maxCount: 1 }]);
+
+export const uploadYoutubeThumbnail = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 8, fieldSize: 200 * 1024 },
+}).single("thumbnail");

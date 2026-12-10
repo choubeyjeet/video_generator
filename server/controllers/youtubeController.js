@@ -295,6 +295,8 @@ export const uploadYoutubeVideo = async (req, res) => {
 };
 
 export const updateYoutubeVideo = async (req, res) => {
+  const thumbnail = req.file;
+  const cleanupThumbnail = () => thumbnail ? fs.unlink(thumbnail.path).catch(() => {}) : Promise.resolve();
   const videoId = String(req.params.videoId || "").trim();
   const title = typeof req.body.title === "string" ? req.body.title.trim() : "";
   const description = typeof req.body.description === "string" ? req.body.description.trim() : "";
@@ -305,9 +307,9 @@ export const updateYoutubeVideo = async (req, res) => {
     const rawTags = Array.isArray(req.body.tags) ? req.body.tags : JSON.parse(req.body.tags || "[]");
     tags = [...new Set(rawTags.map((tag) => String(tag).trim()).filter(Boolean))].slice(0, 30);
   } catch { tags = []; }
-  if (!videoId || !title || title.length > 100) return res.status(400).json({ success: false, message: "A title is required and must be 100 characters or fewer." });
-  if (description.length > 5000) return res.status(400).json({ success: false, message: "Description must be 5,000 characters or fewer." });
-  if (publishAt && (Number.isNaN(publishAt.getTime()) || publishAt.getTime() <= Date.now())) return res.status(400).json({ success: false, message: "Choose a future date and time for scheduled publishing." });
+  if (!videoId || !title || title.length > 100) { await cleanupThumbnail(); return res.status(400).json({ success: false, message: "A title is required and must be 100 characters or fewer." }); }
+  if (description.length > 5000) { await cleanupThumbnail(); return res.status(400).json({ success: false, message: "Description must be 5,000 characters or fewer." }); }
+  if (publishAt && (Number.isNaN(publishAt.getTime()) || publishAt.getTime() <= Date.now())) { await cleanupThumbnail(); return res.status(400).json({ success: false, message: "Choose a future date and time for scheduled publishing." }); }
   try {
     const accessToken = await getAccessToken();
     const response = await fetch("https://www.googleapis.com/youtube/v3/videos?part=snippet,status", {
@@ -317,10 +319,29 @@ export const updateYoutubeVideo = async (req, res) => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error?.message || "YouTube could not update this video.");
-    return res.json({ success: true, data: mapVideo(result) });
+    let thumbnailError = null;
+    if (thumbnail) {
+      try {
+        const thumbnailResponse = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${encodeURIComponent(videoId)}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": thumbnail.mimetype },
+          body: await fs.readFile(thumbnail.path),
+        });
+        if (!thumbnailResponse.ok) {
+          const thumbnailResult = await thumbnailResponse.json().catch(() => ({}));
+          throw new Error(thumbnailResult.error?.message || "YouTube rejected the thumbnail.");
+        }
+      } catch (error) {
+        thumbnailError = error.message;
+        console.warn("YouTube thumbnail update failed:", error.message);
+      }
+    }
+    return res.json({ success: true, data: { ...mapVideo(result), thumbnailError } });
   } catch (error) {
     console.error("YouTube video update failed:", error.message);
     return res.status(502).json({ success: false, message: error.message });
+  } finally {
+    await cleanupThumbnail();
   }
 };
 
