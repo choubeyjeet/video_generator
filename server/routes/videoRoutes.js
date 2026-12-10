@@ -1,5 +1,5 @@
 import express from "express";
-import { deleteVideoProject, generateVideo, getGenerationResult, getGenerationStatus, getVideoProject, getVideoProjects, getVideoTags, streamGenerationStatus, updateVideoProject, updateVideoProjectDetails, updateVideoProjectPublication, uploadErrorHandler, uploadVideoAssets } from "../controllers/videoController.js";
+import { addVideoProjectImages, deleteVideoProject, generateVideo, getGenerationResult, getGenerationStatus, getVideoProject, getVideoProjects, getVideoTags, streamGenerationStatus, updateVideoProject, updateVideoProjectDetails, updateVideoProjectPublication, uploadErrorHandler, uploadVideoAssets } from "../controllers/videoController.js";
 import { uploadAssets } from "../middleware/uploadMiddleware.js";
 import { rateLimit } from "../middleware/rateLimit.js";
 import { getSoundAsset } from "../services/soundLibrary.js";
@@ -41,6 +41,7 @@ router.get("/:projectId/status/stream", streamGenerationStatus);
 router.get("/:projectId/status", getGenerationStatus);
 router.get("/:projectId/result", getGenerationResult);
 router.get("/:projectId", getVideoProject);
+router.post("/:projectId/images", (req, res, next) => uploadAssets(req, res, (error) => error ? uploadErrorHandler(error, req, res, next) : next()), addVideoProjectImages);
 router.put("/:projectId/publication", updateVideoProjectPublication);
 router.put("/:projectId/details", (req, res, next) => uploadAssets(req, res, (error) => error ? uploadErrorHandler(error, req, res, next) : next()), updateVideoProjectDetails);
 router.put("/:projectId", updateVideoProject);

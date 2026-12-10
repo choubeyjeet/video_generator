@@ -5,6 +5,7 @@ import { deleteProject, getProject, listProjects, saveProject } from "../service
 import { storageRoot } from "../middleware/uploadMiddleware.js";
 import { getVideoGenerationResult, getVideoGenerationStatus, startVideoGeneration } from "../services/videoEngineService.js";
 import { findAvailableImage, findAvailableSound } from "../services/mediaLibraryStore.js";
+import { projectSourceSignature } from "../services/audioAnalysisService.js";
 
 const makeScene = (image) => ({
   id: crypto.randomUUID(), image: { ...image }, duration: 5,
@@ -396,6 +397,62 @@ export const updateVideoProject = async (req, res) => {
   } catch (error) {
     console.error("Project update failed:", error);
     return res.status(500).json({ success: false, message: "Could not save your scene changes." });
+  }
+};
+
+export const addVideoProjectImages = async (req, res) => {
+  if (!validProjectId(req.params.projectId)) return res.status(404).json({ success: false, message: "Project not found." });
+  const uploads = req.files?.images || [];
+  const copiedPaths = [];
+  const cleanup = () => Promise.all([...uploads.map((file) => file.path), ...copiedPaths].map((filePath) => fs.unlink(filePath).catch(() => {})));
+  let libraryImageIds = [];
+  try {
+    const rawIds = Array.isArray(req.body?.libraryImageIds) ? req.body.libraryImageIds : JSON.parse(req.body?.libraryImageIds || "[]");
+    libraryImageIds = [...new Set(rawIds.filter((id) => typeof id === "string" && id.trim()))];
+  } catch { libraryImageIds = []; }
+  if (!uploads.length && !libraryImageIds.length) return res.status(400).json({ success: false, message: "Choose project images, saved library images, or upload new images." });
+  try {
+    const project = await getProject(req.params.projectId);
+    if (!project) { await cleanup(); return res.status(404).json({ success: false, message: "Project not found." }); }
+    const currentImages = project.images || [];
+    if (currentImages.length + uploads.length + libraryImageIds.length > 60) {
+      await cleanup();
+      return res.status(400).json({ success: false, message: `This project can store up to 60 images. There are ${Math.max(0, 60 - currentImages.length)} image slots left.` });
+    }
+    if (uploads.some((image) => image.size > 20 * 1024 * 1024)) {
+      await cleanup();
+      return res.status(413).json({ success: false, message: "Each image must be 20 MB or smaller." });
+    }
+    const addedImages = uploads.map((image) => ({
+      filename: image.originalname,
+      storedFilename: path.basename(image.filename),
+      mimeType: image.mimetype,
+      size: image.size,
+      url: `/uploads/images/${encodeURIComponent(image.filename)}`,
+    }));
+    const addedLibraryImages = [];
+    for (const libraryImageId of libraryImageIds) {
+      const libraryImage = await findAvailableImage(libraryImageId);
+      if (!libraryImage) { await cleanup(); return res.status(400).json({ success: false, message: "One of the selected library images is no longer available." }); }
+      const storedFilename = `${crypto.randomUUID()}${path.extname(libraryImage.storedFilename).toLowerCase()}`;
+      const destination = path.join(storageRoot, "images", storedFilename);
+      await fs.copyFile(libraryImage.path, destination);
+      copiedPaths.push(destination);
+      addedLibraryImages.push({
+        sourceId: libraryImageId,
+        image: { filename: libraryImage.filename, storedFilename, mimeType: libraryImage.mimeType, size: libraryImage.size, tags: libraryImage.tags || [], url: `/uploads/images/${encodeURIComponent(storedFilename)}` },
+      });
+    }
+    const allAddedImages = [...addedImages, ...addedLibraryImages.map((entry) => entry.image)];
+    project.images = [...currentImages, ...allAddedImages];
+    if (project.generated) project.generated.sourceSignature = projectSourceSignature(project);
+    project.updatedAt = new Date().toISOString();
+    await saveProject(project);
+    return res.status(201).json({ success: true, data: { images: project.images, addedImages: allAddedImages, addedLibraryImages } });
+  } catch (error) {
+    await cleanup();
+    console.error("Project image upload failed:", error);
+    return res.status(500).json({ success: false, message: "Could not add images to this project." });
   }
 };
 

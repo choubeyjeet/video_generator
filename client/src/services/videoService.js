@@ -124,6 +124,16 @@ export const saveVideoProject = (projectId, scenes) => requestProject(encodeURIC
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ scenes }),
 });
+export const addVideoProjectImages = (projectId, files = [], libraryImageIds = []) => requestProject(`${encodeURIComponent(projectId)}/images`, {
+  method: "POST",
+  timeoutMs: 120_000,
+  body: (() => {
+    const form = new FormData();
+    files.forEach((file) => form.append("images", file));
+    form.append("libraryImageIds", JSON.stringify(libraryImageIds));
+    return form;
+  })(),
+});
 export const updateVideoProjectDetails = (projectId, payload) => requestProject(`${encodeURIComponent(projectId)}/details`, {
   method: "PUT",
   body: (() => {
