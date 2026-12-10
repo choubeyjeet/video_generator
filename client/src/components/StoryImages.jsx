@@ -3,12 +3,14 @@ import { GripVertical, ImagePlus, Search, Trash2 } from "lucide-react";
 import PromptImageGenerator from "./PromptImageGenerator";
 
 const MAX_SIZE = 20 * 1024 * 1024;
+const LIBRARY_PAGE_SIZE = 24;
 const ACCEPTED = /\.(jpe?g|png|webp)$/i;
 const sizeLabel = (size) => size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
 
 export default function StoryImages({ items, onChange, libraryImages, disabled = false, onError, error, onLibraryImagesRefresh }) {
   const [previews, setPreviews] = useState({});
   const [search, setSearch] = useState("");
+  const [libraryPage, setLibraryPage] = useState(1);
   const [draggedIndex, setDraggedIndex] = useState(null);
   useEffect(() => {
     const urls = {};
@@ -20,6 +22,9 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
   const selectedIds = new Set(items.filter((item) => item.kind === "library").map((item) => item.image.id));
   const query = search.trim().toLowerCase();
   const matches = query ? libraryImages.filter((image) => `${image.name} ${(image.tags || []).join(" ")}`.toLowerCase().includes(query)) : libraryImages;
+  const pageCount = Math.max(1, Math.ceil(matches.length / LIBRARY_PAGE_SIZE));
+  const visibleImages = matches.slice((libraryPage - 1) * LIBRARY_PAGE_SIZE, libraryPage * LIBRARY_PAGE_SIZE);
+  useEffect(() => { if (libraryPage > pageCount) setLibraryPage(pageCount); }, [libraryPage, pageCount]);
 
   const addUploads = (list) => {
     const next = [...items];
@@ -80,12 +85,12 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
     </div>
     <PromptImageGenerator onAddImages={addGeneratedImages} disabled={disabled} availableSlots={30 - items.length} />
     {items.length > 1 && <p className="mt-3 text-xs text-slate-500">Drag any story image to change its position in the video.</p>}
-    <div className="mt-6 border-t border-white/5 pt-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-medium text-slate-200">Add from your image library</h3><p className="mt-1 text-xs text-slate-500">Selected images join the ordered story images above.</p></div><label className="relative block w-52"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or tag" className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2 pl-8 pr-2 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
-      {matches.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{matches.map((image) => {
+    <div className="mt-6 border-t border-white/5 pt-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="text-sm font-medium text-slate-200">Add from your image library</h3><p className="mt-1 text-xs text-slate-500">Selected images join the ordered story images above.</p></div><label className="relative block w-52"><Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setLibraryPage(1); }} placeholder="Search name or tag" className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2 pl-8 pr-2 text-xs text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
+      {matches.length ? <><div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{visibleImages.map((image) => {
         const added = selectedIds.has(image.id);
         const full = items.length >= 30;
         return <button key={image.id} type="button" draggable={!added && !full && !disabled} onDragStart={(event) => { event.dataTransfer.setData("application/x-library-image", image.id); event.dataTransfer.effectAllowed = "copy"; }} onClick={() => addLibraryImage(image)} disabled={added || full || disabled} className={`overflow-hidden rounded-lg border text-left ${added ? "border-emerald-500/40 opacity-60" : "border-white/10 hover:border-indigo-400/60"} disabled:cursor-not-allowed`}><img src={image.url} alt={image.name} className="aspect-[4/3] w-full object-cover" /><span className="block truncate px-2 py-1.5 text-xs text-slate-300">{added ? "Added · " : "+ "}{image.name}</span></button>;
-      })}</div> : <p className="rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">{search ? "No tagged images match your search." : "No library images yet. Add tagged images in Settings."}</p>}
+      })}</div>{pageCount > 1 && <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-3"><p className="text-xs text-slate-500">Showing {(libraryPage - 1) * LIBRARY_PAGE_SIZE + 1}–{Math.min(libraryPage * LIBRARY_PAGE_SIZE, matches.length)} of {matches.length} images</p><div className="flex items-center gap-2"><button type="button" onClick={() => setLibraryPage((page) => Math.max(1, page - 1))} disabled={libraryPage === 1} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40">Previous</button><span className="min-w-14 text-center text-xs text-slate-400">{libraryPage} / {pageCount}</span><button type="button" onClick={() => setLibraryPage((page) => Math.min(pageCount, page + 1))} disabled={libraryPage === pageCount} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-40">Next</button></div></div>}</> : <p className="rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-slate-500">{search ? "No tagged images match your search." : "No library images yet. Add tagged images in Settings."}</p>}
     </div>
     {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
   </section>;

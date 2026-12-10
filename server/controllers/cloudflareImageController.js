@@ -9,10 +9,22 @@ const MAX_PROMPT_LENGTH = 2048;
 
 const safeName = (value, fallback) => String(value || fallback).trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-").slice(0, 100) || fallback;
 
+const accountConfig = (index) => {
+  const suffix = index === 1 ? "" : String(index);
+  return { id: String(index), accountId: process.env[`CLOUDFLARE_ACCOUNT_ID${suffix}`], apiToken: process.env[`CLOUDFLARE_API_TOKEN${suffix}`] };
+};
+
+export const getCloudflareImageAccounts = (_req, res) => {
+  const accounts = [1, 2, 3, 4].map(accountConfig).filter((account) => account.accountId && account.apiToken).map(({ id, accountId }) => ({ id, label: `Account ${id}`, accountHint: `${accountId.slice(0, 4)}…${accountId.slice(-4)}` }));
+  return res.json({ success: true, data: accounts });
+};
+
 export const generateCloudflareLibraryImage = async (req, res) => {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-  if (!accountId || !apiToken) return res.status(503).json({ success: false, message: "Cloudflare image generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to server/.env, then restart the server." });
+  const accountIndex = String(req.body?.accountIndex || "1");
+  if (!/^[1-4]$/.test(accountIndex)) return res.status(400).json({ success: false, message: "Choose a configured Cloudflare account." });
+  const account = accountConfig(Number(accountIndex));
+  const { accountId, apiToken } = account;
+  if (!accountId || !apiToken) return res.status(503).json({ success: false, message: `Cloudflare Account ${accountIndex} is not configured. Add its account ID and API token to server/.env, then restart the server.` });
 
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt.trim() : "";
   const name = safeName(req.body?.name, "Generated image");

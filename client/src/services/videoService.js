@@ -44,6 +44,7 @@ export const generateLibraryImage = (payload) => requestApi("/videos/library/ima
   timeoutMs: 150_000,
   body: JSON.stringify(payload),
 });
+export const getCloudflareImageAccounts = () => requestApi("/videos/library/images/accounts");
 export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 300_000);
