@@ -14,14 +14,23 @@ const accountConfig = (index) => {
   return { id: String(index), accountId: process.env[`CLOUDFLARE_ACCOUNT_ID${suffix}`], apiToken: process.env[`CLOUDFLARE_API_TOKEN${suffix}`] };
 };
 
+const configuredAccountIndexes = () => {
+  const indexes = new Set([1]);
+  for (const key of Object.keys(process.env)) {
+    const match = key.match(/^CLOUDFLARE_ACCOUNT_ID(\d+)$/);
+    if (match) indexes.add(Number(match[1]));
+  }
+  return [...indexes].filter((index) => Number.isSafeInteger(index) && index > 0 && index <= 9999).sort((left, right) => left - right);
+};
+
 export const getCloudflareImageAccounts = (_req, res) => {
-  const accounts = [1, 2, 3, 4].map(accountConfig).filter((account) => account.accountId && account.apiToken).map(({ id, accountId }) => ({ id, label: `Account ${id}`, accountHint: `${accountId.slice(0, 4)}…${accountId.slice(-4)}` }));
+  const accounts = configuredAccountIndexes().map(accountConfig).filter((account) => account.accountId && account.apiToken).map(({ id, accountId }) => ({ id, label: `Account ${id}`, accountHint: `${accountId.slice(0, 4)}…${accountId.slice(-4)}` }));
   return res.json({ success: true, data: accounts });
 };
 
 export const generateCloudflareLibraryImage = async (req, res) => {
   const accountIndex = String(req.body?.accountIndex || "1");
-  if (!/^[1-4]$/.test(accountIndex)) return res.status(400).json({ success: false, message: "Choose a configured Cloudflare account." });
+  if (!/^[1-9]\d{0,3}$/.test(accountIndex)) return res.status(400).json({ success: false, message: "Choose a configured Cloudflare account." });
   const account = accountConfig(Number(accountIndex));
   const { accountId, apiToken } = account;
   if (!accountId || !apiToken) return res.status(503).json({ success: false, message: `Cloudflare Account ${accountIndex} is not configured. Add its account ID and API token to server/.env, then restart the server.` });
