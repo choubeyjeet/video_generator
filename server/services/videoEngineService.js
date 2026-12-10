@@ -145,7 +145,7 @@ function applyAdvancedSceneEdits(generated, projectScenes) {
           },
         animation: savedScene.animation || base.animation || "none",
         transition: savedScene.transition || base.transition || "none",
-        atmosphere: savedScene.atmosphere || base.atmosphere || "none",
+        atmosphere: savedScene.atmosphere ?? base.atmosphere ?? "none",
         order,
       };
       nextFrame += durationInFrames;
@@ -270,6 +270,10 @@ async function renderJob(projectId, project) {
         : await analyzeAndGenerate(project);
     if (generated !== project.generated) {
       const atmosphereByImage = new Map((project.scenes || []).map((scene) => [scene.image?.storedFilename, scene.atmosphere || "none"]));
+      generated.scenes = generated.scenes.map((scene) => ({
+        ...scene,
+        atmosphere: scene.atmosphere ?? atmosphereByImage.get(scene.image?.storedFilename) ?? "none",
+      }));
       project.scenes = generated.scenes.map((scene) => ({
         id: scene.id,
         image: { ...scene.image },
@@ -284,7 +288,7 @@ async function renderJob(projectId, project) {
         imageSettings: { ...scene.imageSettings },
         animation: scene.animation,
         transition: scene.transition,
-        atmosphere: scene.atmosphere || atmosphereByImage.get(scene.image?.storedFilename) || "none",
+        atmosphere: scene.atmosphere,
       }));
     }
     await persistJob(projectId, {
