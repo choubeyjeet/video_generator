@@ -40,7 +40,7 @@ const projectSceneStats = (project) => {
 };
 
 export const uploadVideoAssets = async (req, res) => {
-  const uploadedFiles = [...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
+  const uploadedFiles = [...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.videos || []), ...(req.files?.thumbnail || [])];
   const copiedFiles = [];
   const cleanup = () => Promise.all([...uploadedFiles.map((file) => file.path), ...copiedFiles].map((filePath) => fs.unlink(filePath).catch(() => {})));
   const script = typeof req.body.script === "string" ? req.body.script.trim() : "";
@@ -66,14 +66,15 @@ export const uploadVideoAssets = async (req, res) => {
   if (selectedSoundId) selectedSound = await findAvailableSound(selectedSoundId);
   if (selectedSoundId && !selectedSound) { await cleanup(); return res.status(400).json({ success: false, message: "Choose a sound from the library or upload your own." }); }
   const images = req.files?.images || [];
+  const videos = req.files?.videos || [];
   let libraryImageIds = [];
   try { libraryImageIds = [...new Set(JSON.parse(req.body.libraryImageIds || "[]"))].filter((id) => typeof id === "string"); } catch { libraryImageIds = []; }
   const thumbnail = req.files?.thumbnail?.[0] || null;
-  if (!audio || images.length + libraryImageIds.length === 0) {
+  if (!audio || images.length + videos.length + libraryImageIds.length === 0) {
     await cleanup();
     return res.status(400).json({ success: false, message: "Provide one narration file and at least one uploaded or library image." });
   }
-  if (images.length + libraryImageIds.length > 30) { await cleanup(); return res.status(400).json({ success: false, message: "Choose no more than 30 images for a video." }); }
+  if (images.length + videos.length + libraryImageIds.length > 30) { await cleanup(); return res.status(400).json({ success: false, message: "Choose no more than 30 story visuals for a video." }); }
   if (images.some((image) => image.size > 20 * 1024 * 1024)) {
     await cleanup();
     return res.status(413).json({ success: false, message: "Each image must be 20 MB or smaller." });
@@ -126,6 +127,7 @@ export const uploadVideoAssets = async (req, res) => {
     projectLibraryImages.set(imageId, { filename: libraryImage.filename, storedFilename: filename, mimeType: libraryImage.mimeType, size: libraryImage.size, tags: libraryImage.tags, url: `/uploads/images/${encodeURIComponent(filename)}` });
   }
   const uploadedImageAssets = images.map((file) => publicAsset(file, "images"));
+  const uploadedVideoAssets = videos.map((file) => ({ ...publicAsset(file, "videos"), mediaType: "video" }));
   let imageOrder = [];
   try { imageOrder = JSON.parse(req.body.imageOrder || "[]"); } catch { imageOrder = []; }
   const orderedImages = [];
@@ -137,11 +139,14 @@ export const uploadVideoAssets = async (req, res) => {
     if (usedImageKeys.has(key)) continue;
     if (kind === "upload" && /^\d+$/.test(value || "") && uploadedImageAssets[Number(value)]) {
       orderedImages.push(uploadedImageAssets[Number(value)]); usedImageKeys.add(key);
+    } else if (kind === "video" && /^\d+$/.test(value || "") && uploadedVideoAssets[Number(value)]) {
+      orderedImages.push(uploadedVideoAssets[Number(value)]); usedImageKeys.add(key);
     } else if (kind === "library" && projectLibraryImages.has(value)) {
       orderedImages.push(projectLibraryImages.get(value)); usedImageKeys.add(key);
     }
   }
   uploadedImageAssets.forEach((image, index) => { if (!usedImageKeys.has(`upload:${index}`)) orderedImages.push(image); });
+  uploadedVideoAssets.forEach((video, index) => { if (!usedImageKeys.has(`video:${index}`)) orderedImages.push(video); });
   for (const [id, image] of projectLibraryImages) if (!usedImageKeys.has(`library:${id}`)) orderedImages.push(image);
   project.images = orderedImages.map((image, order) => ({ ...image, order }));
   project.scenes = project.images.map((image) => makeScene(image, defaultAtmosphere, project.atmosphereSettings));
@@ -214,7 +219,7 @@ export const getVideoProjects = async (req, res) => {
       tags: project.tags || [],
       script: project.script,
       audio: project.audio,
-      thumbnail: project.thumbnail || project.scenes?.[0]?.image || project.images?.[0] || null,
+      thumbnail: project.thumbnail || project.scenes?.find((scene) => scene.image?.mediaType !== "video")?.image || project.images?.find((asset) => asset.mediaType !== "video") || null,
       ...projectSceneStats(project),
       createdAt: project.createdAt,
       updatedAt: project.updatedAt,
@@ -258,15 +263,13 @@ export const deleteVideoProject = async (req, res) => {
     if (!project) return res.status(404).json({ success: false, message: "Project not found." });
     const audioFilename = project.audio?.storedFilename ? path.basename(project.audio.storedFilename) : null;
     const musicFilename = project.backgroundMusic?.storedFilename ? path.basename(project.backgroundMusic.storedFilename) : null;
-    const imageFilenames = [...(project.images || []), project.thumbnail]
-      .map((image) => image?.storedFilename)
-      .filter(Boolean)
-      .map((filename) => path.basename(filename));
+    const mediaFiles = (project.images || []).filter((asset) => asset?.storedFilename).map((asset) => ({ directory: asset.mediaType === "video" ? "videos" : "images", filename: path.basename(asset.storedFilename) }));
+    if (project.thumbnail?.storedFilename) mediaFiles.push({ directory: "images", filename: path.basename(project.thumbnail.storedFilename) });
     await deleteProject(req.params.projectId);
     await Promise.all([
       ...(audioFilename ? [fs.unlink(path.join(storageRoot, "audio", audioFilename)).catch(() => {})] : []),
       ...(musicFilename ? [fs.unlink(path.join(storageRoot, "audio", musicFilename)).catch(() => {})] : []),
-      ...imageFilenames.map((filename) => fs.unlink(path.join(storageRoot, "images", filename)).catch(() => {})),
+      ...mediaFiles.map(({ directory, filename }) => fs.unlink(path.join(storageRoot, directory, filename)).catch(() => {})),
       fs.rm(path.join(storageRoot, "renders", req.params.projectId), { recursive: true, force: true }),
     ]);
     return res.json({ success: true, data: { projectId: req.params.projectId } });
@@ -560,12 +563,12 @@ export const updateVideoProjectPublication = async (req, res) => {
 
 export const uploadErrorHandler = async (error, req, res, next) => {
   if (!error) return next();
-  const files = [...(req.file ? [req.file] : []), ...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.thumbnail || [])];
+  const files = [...(req.file ? [req.file] : []), ...(req.files?.audio || []), ...(req.files?.music || []), ...(req.files?.images || []), ...(req.files?.videos || []), ...(req.files?.thumbnail || [])];
   await Promise.all(files.map((file) => fs.unlink(file.path).catch(() => {})));
   if (error.code === "LIMIT_FILE_SIZE") return res.status(413).json({ success: false, message: "Each file must be 50 MB or smaller." });
-  if (error.code === "LIMIT_FILE_COUNT") return res.status(400).json({ success: false, message: "Too many files. Upload one narration, one optional music track, up to 30 images, and one optional thumbnail." });
+  if (error.code === "LIMIT_FILE_COUNT") return res.status(400).json({ success: false, message: "Too many files. Upload one narration, one optional music track, up to 30 story visuals, and one optional thumbnail." });
   if (error.code === "LIMIT_FIELD_COUNT") return res.status(400).json({ success: false, message: "Too many form fields. Refresh the page and try again." });
-  if (error.code === "LIMIT_UNEXPECTED_FILE") return res.status(400).json({ success: false, message: error.field === "thumbnail" ? "Unsupported thumbnail. Use a JPG, PNG, or WEBP image." : "Unsupported file. Upload one audio file and up to 30 JPG, PNG, or WEBP images." });
+  if (error.code === "LIMIT_UNEXPECTED_FILE") return res.status(400).json({ success: false, message: error.field === "thumbnail" ? "Unsupported thumbnail. Use a JPG, PNG, or WEBP image." : error.field === "videos" ? "Unsupported video. Use MP4, MOV, or WEBM clips." : "Unsupported file. Upload audio and supported image or video visuals." });
   return res.status(400).json({ success: false, message: "Upload could not be processed. Check the files and try again." });
 };
 

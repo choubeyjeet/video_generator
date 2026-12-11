@@ -3,6 +3,7 @@ import { GripVertical, ImagePlus, Search, Trash2 } from "lucide-react";
 import PromptImageGenerator from "./PromptImageGenerator";
 
 const MAX_SIZE = 20 * 1024 * 1024;
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024;
 const LIBRARY_PAGE_SIZE = 24;
 const ACCEPTED = /\.(jpe?g|png|webp)$/i;
 const sizeLabel = (size) => size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
@@ -14,7 +15,7 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
   const [draggedIndex, setDraggedIndex] = useState(null);
   useEffect(() => {
     const urls = {};
-    items.forEach((item) => { if (item.kind === "upload") urls[item.key] = URL.createObjectURL(item.file); });
+    items.forEach((item) => { if (item.kind === "upload" || item.kind === "videoUpload") urls[item.key] = URL.createObjectURL(item.file); });
     setPreviews(urls);
     return () => Object.values(urls).forEach(URL.revokeObjectURL);
   }, [items]);
@@ -33,6 +34,16 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
       if (file.size > MAX_SIZE) { onError(`${file.name}: images must be 20 MB or smaller.`); continue; }
       if (next.length >= 30) { onError("A video can use up to 30 story images."); break; }
       next.push({ kind: "upload", key: crypto.randomUUID(), file });
+    }
+    if (next.length > items.length) { onError(""); onChange(next); }
+  };
+  const addVideoUploads = (list) => {
+    const next = [...items];
+    for (const file of Array.from(list)) {
+      if (!/\.(mp4|mov|webm)$/i.test(file.name) || !["video/mp4", "video/quicktime", "video/webm"].includes(file.type)) { onError(`${file.name}: use MP4, MOV, or WEBM video clips.`); continue; }
+      if (file.size > MAX_VIDEO_SIZE) { onError(`${file.name}: video clips must be 50 MB or smaller.`); continue; }
+      if (next.length >= 30) { onError("A video can use up to 30 story visuals."); break; }
+      next.push({ kind: "videoUpload", key: crypto.randomUUID(), file });
     }
     if (next.length > items.length) { onError(""); onChange(next); }
   };
@@ -70,18 +81,19 @@ export default function StoryImages({ items, onChange, libraryImages, disabled =
   };
 
   return <section className="rounded-xl border border-white/10 bg-[#151823] p-5 shadow-sm md:p-6">
-    <div className="mb-4 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-indigo-500/10 text-indigo-300"><ImagePlus size={20} /></span><div><h2 className="font-semibold text-white">Story images <span className="text-slate-500">({items.length}/30)</span></h2><p className="text-xs text-slate-500">Add uploads or library images, then drag cards to set their order.</p></div></div>
+    <div className="mb-4 flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-indigo-500/10 text-indigo-300"><ImagePlus size={20} /></span><div><h2 className="font-semibold text-white">Story visuals <span className="text-slate-500">({items.length}/30)</span></h2><p className="text-xs text-slate-500">Mix images and video clips, then drag cards to set their order.</p></div></div>
     <div className="grid min-h-28 grid-cols-2 gap-3 rounded-lg sm:grid-cols-3 lg:grid-cols-4" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); dropLibraryImage(event); }}>
       {items.map((item, index) => {
         const image = item.kind === "library" ? item.image : null;
         const src = image?.url || previews[item.key];
         const title = image?.name || item.file.name;
+        const isVideo = item.kind === "videoUpload" || image?.mediaType === "video";
         return <article key={item.key} draggable={!disabled} onDragStart={(event) => { setDraggedIndex(index); event.dataTransfer.setData("application/x-story-image", item.key); event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); event.stopPropagation(); if (!dropLibraryImage(event, index)) reorder(index); }} onDragEnd={() => setDraggedIndex(null)} className={`group relative overflow-hidden rounded-xl border border-white/10 bg-[#0B0D14] ${draggedIndex === index ? "opacity-40" : ""}`}>
-          {src && <img src={src} alt={title} className="aspect-[4/3] w-full object-cover" />}
-          <div className="flex min-w-0 items-center gap-1.5 p-2"><GripVertical size={15} className="shrink-0 cursor-grab text-slate-500" /><div className="min-w-0 flex-1"><p title={title} className="truncate text-xs text-slate-200">{title}</p><p className="text-[10px] text-slate-500">{image ? "Library image" : sizeLabel(item.file.size)}</p></div><button type="button" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} disabled={disabled} aria-label={`Remove ${title}`} className="rounded-md p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={14} /></button></div>
+          {src && (isVideo ? <video src={src} muted loop playsInline autoPlay className="aspect-[4/3] w-full bg-black object-cover" /> : <img src={src} alt={title} className="aspect-[4/3] w-full object-cover" />)}
+          <div className="flex min-w-0 items-center gap-1.5 p-2"><GripVertical size={15} className="shrink-0 cursor-grab text-slate-500" /><div className="min-w-0 flex-1"><p title={title} className="truncate text-xs text-slate-200">{title}</p><p className="text-[10px] text-slate-500">{isVideo ? "Video clip · looped to fill scene" : image ? "Library image" : sizeLabel(item.file.size)}</p></div><button type="button" onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))} disabled={disabled} aria-label={`Remove ${title}`} className="rounded-md p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={14} /></button></div>
         </article>;
       })}
-      {items.length < 30 && <label className={`flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#0B0D14] text-center transition hover:border-indigo-400/60 ${disabled ? "pointer-events-none opacity-60" : ""}`}><ImagePlus className="mb-2 text-slate-400" size={21} /><span className="text-xs font-medium text-slate-300">Upload images</span><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="sr-only" disabled={disabled} onChange={(event) => { addUploads(event.target.files || []); event.target.value = ""; }} /></label>}
+      {items.length < 30 && <><label className={`flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#0B0D14] text-center transition hover:border-indigo-400/60 ${disabled ? "pointer-events-none opacity-60" : ""}`}><ImagePlus className="mb-2 text-slate-400" size={21} /><span className="text-xs font-medium text-slate-300">Upload images</span><input type="file" multiple accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="sr-only" disabled={disabled} onChange={(event) => { addUploads(event.target.files || []); event.target.value = ""; }} /></label><label className={`flex min-h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-white/15 bg-[#0B0D14] text-center transition hover:border-indigo-400/60 ${disabled ? "pointer-events-none opacity-60" : ""}`}><span className="mb-2 text-lg text-indigo-300">▶</span><span className="text-xs font-medium text-slate-300">Upload video clips</span><span className="mt-1 text-[10px] text-slate-500">MP4, MOV, WEBM · up to 50 MB</span><input type="file" multiple accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" className="sr-only" disabled={disabled} onChange={(event) => { addVideoUploads(event.target.files || []); event.target.value = ""; }} /></label></>}
     </div>
     <PromptImageGenerator onAddImages={addGeneratedImages} disabled={disabled} availableSlots={30 - items.length} />
     {items.length > 1 && <p className="mt-3 text-xs text-slate-500">Drag any story image to change its position in the video.</p>}

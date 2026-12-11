@@ -205,6 +205,7 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("imageOrder", JSON.stringify(payload.imageOrder || []));
   if (payload.thumbnail) body.append("thumbnail", payload.thumbnail);
   payload.images.forEach((image) => body.append("images", image));
+  (payload.videos || []).forEach((video) => body.append("videos", video));
   const request = new XMLHttpRequest();
   request.open("POST", `${API_URL}/videos/upload-assets`);
   request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100)); };
