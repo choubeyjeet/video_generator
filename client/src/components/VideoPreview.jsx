@@ -46,7 +46,7 @@ function formatTime(seconds) { const value = Math.max(0, Math.floor(Number(secon
 
 function PreviewAtmosphere({ effect, progress, settings = {} }) {
   if (!effect || effect === "none") return null;
-  const size = Math.max(0.5, Math.min(2, Number(settings.size) || 1));
+  const size = Math.max(0.5, Math.min(5, Number(settings.size) || 1));
   const speed = Math.max(0.3, Math.min(2, Number(settings.speed) || 1));
   const count = Math.max(8, Math.min(80, Number(settings.density) || 30));
   const particleColor = settings.color || "#ffffff";

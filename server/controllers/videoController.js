@@ -25,7 +25,7 @@ const normalizeAtmosphereSettings = (value) => {
   const settings = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const bounded = (input, fallback, min, max) => Number.isFinite(Number(input)) ? Math.min(max, Math.max(min, Number(input))) : fallback;
   return {
-    size: bounded(settings.size, 1, 0.5, 2),
+    size: bounded(settings.size, 1, 0.5, 5),
     speed: bounded(settings.speed, 1, 0.3, 2),
     density: Math.round(bounded(settings.density, 34, 8, 80)),
     color: /^#[0-9a-f]{6}$/i.test(settings.color || "") ? settings.color : "#ffffff",

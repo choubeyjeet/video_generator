@@ -11,7 +11,7 @@ const particles = Array.from({ length: 34 }, (_, index) => ({
 export const AtmosphereEffect = ({ effect = "none", settings = {} }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const sizeScale = Math.max(0.5, Math.min(2, Number(settings.size) || 1));
+  const sizeScale = Math.max(0.5, Math.min(5, Number(settings.size) || 1));
   const speedScale = Math.max(0.3, Math.min(2, Number(settings.speed) || 1));
   const count = Math.max(8, Math.min(80, Number(settings.density) || 34));
   const particlesToRender = Array.from({ length: count }, (_, index) => particles[index % particles.length]);
@@ -46,7 +46,7 @@ export const AtmosphereEffect = ({ effect = "none", settings = {} }) => {
       const x = particle.x + Math.sin(phase) * 3.5;
       const y = particle.y + Math.cos(phase * 0.7) * 4;
       const glow = 0.25 + (Math.sin(phase * 1.8) + 1) * 0.32;
-      return <span key={index} style={{ position: "absolute", left: `${x}%`, top: `${y}%`, width: (3 + particle.size) * sizeScale, height: (3 + particle.size) * sizeScale, borderRadius: "50%", backgroundColor: settings.color || "#ffe89a", color: settings.color || "#ffe89a", fontSize: `${(10 + particle.size) * sizeScale}px`, opacity: glow, boxShadow: "0 0 6px 2px rgba(255,213,92,.65), 0 0 16px 5px rgba(255,173,48,.28)" }}>{settings.symbol && settings.symbol !== "●" ? settings.symbol : null}</span>;
+      return <span key={index} style={{ position: "absolute", left: `${x}%`, top: `${y}%`, width: (3 + particle.size) * sizeScale * 1.8, height: (3 + particle.size) * sizeScale * 1.8, borderRadius: "50%", backgroundColor: settings.color || "#ffe89a", color: settings.color || "#ffe89a", fontSize: `${(10 + particle.size) * sizeScale}px`, opacity: glow, boxShadow: "0 0 6px 2px rgba(255,213,92,.65), 0 0 16px 5px rgba(255,173,48,.28)" }}>{settings.symbol && settings.symbol !== "●" ? settings.symbol : null}</span>;
     })}
   </AbsoluteFill>;
 
@@ -54,7 +54,7 @@ export const AtmosphereEffect = ({ effect = "none", settings = {} }) => {
     {particlesToRender.map((particle, index) => {
       const phase = frame / fps * particle.speed * speedScale * 9 + particle.phase;
       const top = (particle.y + frame / fps * particle.speed * speedScale * 8 + 120) % 112 - 8;
-      return <span key={index} style={{ position: "absolute", left: `${particle.x + Math.sin(phase) * 3}%`, top: `${top}%`, transform: `rotate(${phase * 42}deg)`, color: settings.color || (index % 3 === 0 ? "#ffd0df" : "#f5a9c0"), opacity: 0.58 + (index % 4) * 0.08, fontSize: `${particle.size * 3 * sizeScale}px`, lineHeight: 1, textShadow: "0 0 7px rgba(255,180,205,.45)" }}>{settings.symbol || "✿"}</span>;
+      return <span key={index} style={{ position: "absolute", left: `${particle.x + Math.sin(phase) * 3}%`, top: `${top}%`, transform: `rotate(${phase * 42}deg)`, color: settings.color || (index % 3 === 0 ? "#ffd0df" : "#f5a9c0"), opacity: 0.58 + (index % 4) * 0.08, fontSize: `${particle.size * 6 * sizeScale}px`, lineHeight: 1, textShadow: "0 0 7px rgba(255,180,205,.45)" }}>{settings.symbol || "✿"}</span>;
     })}
   </AbsoluteFill>;
 
@@ -66,7 +66,7 @@ export const AtmosphereEffect = ({ effect = "none", settings = {} }) => {
       const travel = (particle.y + direction * frame / fps * particle.speed * speedScale * 11 + 200) % 112;
       const twinkle = 0.36 + (Math.sin(frame / (fps * (0.65 + particle.speed)) + particle.phase) + 1) * 0.32;
       const color = isSnow ? "rgba(255,255,255,.86)" : isSparkle ? "rgba(255,211,112,.9)" : "rgba(255,244,190,.9)";
-      return <span key={index} style={{ position: "absolute", left: `${particle.x + Math.sin(frame / (fps * 2.4) + particle.phase) * (isSnow ? 1.8 : 1)}%`, top: `${travel - 6}%`, color: settings.color || color, opacity: twinkle, fontSize: `${(isSnow ? particle.size * 2.1 : particle.size * 2.6) * sizeScale}px`, lineHeight: 1, textShadow: isSnow ? "0 0 7px rgba(255,255,255,.8)" : "0 0 9px rgba(255,195,70,.9)" }}>{settings.symbol || (isSnow ? "❄" : isSparkle ? "✦" : "★")}</span>;
+      return <span key={index} style={{ position: "absolute", left: `${particle.x + Math.sin(frame / (fps * 2.4) + particle.phase) * (isSnow ? 1.8 : 1)}%`, top: `${travel - 6}%`, color: settings.color || color, opacity: twinkle, fontSize: `${(isSnow ? particle.size * 4.2 : particle.size * 5.2) * sizeScale}px`, lineHeight: 1, textShadow: isSnow ? "0 0 7px rgba(255,255,255,.8)" : "0 0 9px rgba(255,195,70,.9)" }}>{settings.symbol || (isSnow ? "❄" : isSparkle ? "✦" : "★")}</span>;
     })}
   </AbsoluteFill>;
 };
