@@ -55,14 +55,27 @@ export default function SarvamAudioGenerator({ script, onGenerated, disabled = f
   const handleGenerate = async () => {
     if (!script.trim() || tooLong || generating || disabled || accountsLoading || accountError || !accounts.length) return;
     setGenerating(true); setError(""); setMessage("");
+    const saveQuotaState = (status) => {
+      try {
+        const key = "sarvam-quota-status";
+        const current = JSON.parse(localStorage.getItem(key) || "{}");
+        current[accountIndex] = { status, checkedAt: new Date().toISOString() };
+        localStorage.setItem(key, JSON.stringify(current));
+        window.dispatchEvent(new Event("sarvam-quota-status-change"));
+      } catch { /* quota indicator is best effort */ }
+    };
     try {
       const blob = await generateSarvamSpeech({ text: script.trim(), speaker, pace, pitch, accountIndex });
+      saveQuotaState("available");
       const file = new File([blob], "sarvam-narration.wav", { type: "audio/wav" });
       setGeneratedFile(file);
       setAudioName(script.trim().slice(0, 48).replace(/\s+/g, " ") || "Sarvam narration");
       onGenerated(file);
       setMessage("Narration generated and selected. You can still upload a different audio file below.");
-    } catch (generationError) { setError(generationError.message || "Could not generate narration."); }
+    } catch (generationError) {
+      if (generationError.code === "insufficient_credits" || generationError.status === 402) saveQuotaState("exhausted");
+      setError(generationError.message || "Could not generate narration.");
+    }
     finally { setGenerating(false); }
   };
 

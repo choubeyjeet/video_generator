@@ -336,6 +336,7 @@ async function renderJob(projectId, project) {
       musicVolume: Math.max(0, Math.min(0.4, Number(project.backgroundMusic?.volume) || 0.2)),
       watermarkText: typeof project.watermarkText === "string" ? project.watermarkText : "Bhakti Aradhna",
       watermarkSettings: project.watermarkSettings || {},
+      progressBarSettings: project.progressBarSettings || {},
       scenes: generated.scenes.map((scene, order) => ({
         ...scene,
         order,

@@ -127,8 +127,10 @@ export const generateSarvamSpeech = async (req, res) => {
     res.set({ "Content-Type": "audio/wav", "Content-Length": wav.length, "Cache-Control": "no-store" });
     return res.send(wav);
   } catch (error) {
-    const status = error.statusCode === 429 ? 429 : error.statusCode === 403 ? 502 : 502;
+    const rawStatus = error.statusCode || error.status || error.response?.status;
+    const quotaExhausted = rawStatus === 402;
+    const status = rawStatus === 429 ? 429 : 502;
     console.error("Sarvam speech generation failed:", error.message);
-    return res.status(status).json({ success: false, message: error.statusCode === 429 ? "Sarvam is receiving too many requests. Please wait and try again." : error.statusCode === 403 ? "Sarvam rejected the API key. Check SARVAM_API_KEY in server/.env." : "Sarvam could not generate narration. Check the script and try again." });
+    return res.status(status).json({ success: false, code: quotaExhausted ? "insufficient_credits" : undefined, message: quotaExhausted ? "Sarvam reported that this account has no credits remaining (HTTP 402)." : rawStatus === 429 ? "Sarvam is receiving too many requests. Please wait and try again." : rawStatus === 403 ? "Sarvam rejected the API key. Check SARVAM_API_KEY in server/.env." : "Sarvam could not generate narration. Check the script and try again." });
   }
 };

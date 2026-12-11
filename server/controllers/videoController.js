@@ -21,6 +21,7 @@ const normalizeTags = (value) => {
   return [...new Set(source.map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 15);
 };
 const parseSettings = (value) => { try { const data = JSON.parse(value || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data : {}; } catch { return {}; } };
+const boundedSetting = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.min(max, Math.max(min, Number(value))) : fallback;
 const normalizeAtmosphereSettings = (value) => {
   const settings = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   const bounded = (input, fallback, min, max) => Number.isFinite(Number(input)) ? Math.min(max, Math.max(min, Number(input))) : fallback;
@@ -99,6 +100,7 @@ export const uploadVideoAssets = async (req, res) => {
     script,
     watermarkText: typeof req.body.watermarkText === "string" ? req.body.watermarkText.trim().slice(0, 40) : "Bhakti Aradhna",
     watermarkSettings: parseSettings(req.body.watermarkSettings),
+    progressBarSettings: (() => { const s = parseSettings(req.body.progressBarSettings); return { enabled: s.enabled !== false, position: s.position === "bottom" ? "bottom" : "top", margin: boundedSetting(s.margin, 48, 0, 160), padding: boundedSetting(s.padding, 48, 0, 240), height: boundedSetting(s.height, 12, 4, 32), color: /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : "#a78bfa", accentColor: /^#[0-9a-f]{6}$/i.test(s.accentColor || "") ? s.accentColor : "#22d3ee" }; })(),
     audio: publicAsset(audio, "audio"),
     backgroundMusic: null,
     images: [],

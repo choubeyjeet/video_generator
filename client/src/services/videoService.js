@@ -45,6 +45,7 @@ export const generateLibraryImage = (payload) => requestApi("/videos/library/ima
   body: JSON.stringify(payload),
 });
 export const getCloudflareImageAccounts = () => requestApi("/videos/library/images/accounts");
+export const getCloudflareUsage = () => requestApi("/videos/usage/cloudflare");
 export const getSarvamSpeechAccounts = () => requestApi("/videos/speech/accounts");
 export const getBrowserTestStatus = () => requestApi("/browser-test/status");
 export const startBrowserTest = (payload) => requestApi("/browser-test/start", {
@@ -70,7 +71,10 @@ export const generateSarvamSpeech = async ({ text, speaker, pace, pitch, account
   } finally { window.clearTimeout(timeout); }
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));
-    throw new Error(result.message || "Could not generate narration.");
+    const error = new Error(result.message || "Could not generate narration.");
+    error.status = response.status;
+    error.code = result.code;
+    throw error;
   }
   return response.blob();
 };
@@ -201,6 +205,7 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("musicVolume", String(payload.musicVolume ?? 0.2));
   body.append("watermarkText", payload.watermarkText ?? "Bhakti Aradhna");
   body.append("watermarkSettings", JSON.stringify(payload.watermarkSettings || {}));
+  body.append("progressBarSettings", JSON.stringify(payload.progressBarSettings || {}));
   body.append("atmosphereSettings", JSON.stringify(payload.atmosphereSettings || {}));
   body.append("imageOrder", JSON.stringify(payload.imageOrder || []));
   if (payload.thumbnail) body.append("thumbnail", payload.thumbnail);

@@ -28,6 +28,29 @@ export const getCloudflareImageAccounts = (_req, res) => {
   return res.json({ success: true, data: accounts });
 };
 
+export const getCloudflareUsage = async (_req, res) => {
+  const accounts = configuredAccountIndexes().map(accountConfig).filter((account) => account.accountId && account.apiToken);
+  const data = await Promise.all(accounts.map(async ({ id, accountId, apiToken }) => {
+    try {
+      const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/billable-usage`, {
+        headers: { Authorization: `Bearer ${apiToken}` }, signal: AbortSignal.timeout(15_000),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.success === false) {
+        const message = response.status === 403 ? "Token needs Billing Read permission." : (result.errors || []).map((error) => error.message).filter(Boolean).join(", ") || `Cloudflare returned ${response.status}.`;
+        return { id, label: `Account ${id}`, ok: false, message };
+      }
+      const records = result.result?.billableUsage || result.result?.usage || result.result || [];
+      const rows = Array.isArray(records) ? records : [];
+      const aiRows = rows.filter((row) => /workers.?ai|ai inference/i.test(`${row.serviceName || ""} ${row.service || ""} ${row.productName || ""}`));
+      return { id, label: `Account ${id}`, ok: true, records: aiRows.map((row) => ({ service: row.serviceName || row.service || row.productName || "Workers AI", quantity: row.consumed || row.quantity || row.usage || null, unit: row.pricingUnit || row.unit || "", cost: row.billableCost ?? row.cost ?? row.amount ?? null })) };
+    } catch (error) {
+      return { id, label: `Account ${id}`, ok: false, message: error.name === "TimeoutError" ? "Cloudflare usage request timed out." : "Could not reach Cloudflare usage API." };
+    }
+  }));
+  return res.json({ success: true, data });
+};
+
 export const generateCloudflareLibraryImage = async (req, res) => {
   const accountIndex = String(req.body?.accountIndex || "1");
   if (!/^[1-9]\d{0,3}$/.test(accountIndex)) return res.status(400).json({ success: false, message: "Choose a configured Cloudflare account." });
