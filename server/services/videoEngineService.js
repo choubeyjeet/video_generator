@@ -271,9 +271,11 @@ async function renderJob(projectId, project) {
         : await analyzeAndGenerate(project);
     if (generated !== project.generated) {
       const atmosphereByImage = new Map((project.scenes || []).map((scene) => [scene.image?.storedFilename, scene.atmosphere || "none"]));
+      const atmosphereSettingsByImage = new Map((project.scenes || []).map((scene) => [scene.image?.storedFilename, scene.atmosphereSettings || project.atmosphereSettings || {}]));
       generated.scenes = generated.scenes.map((scene) => ({
         ...scene,
         atmosphere: scene.atmosphere ?? atmosphereByImage.get(scene.image?.storedFilename) ?? "none",
+        atmosphereSettings: scene.atmosphereSettings ?? atmosphereSettingsByImage.get(scene.image?.storedFilename) ?? project.atmosphereSettings ?? {},
       }));
       project.scenes = generated.scenes.map((scene) => ({
         id: scene.id,
@@ -290,6 +292,7 @@ async function renderJob(projectId, project) {
         animation: scene.animation,
         transition: scene.transition,
         atmosphere: scene.atmosphere,
+        atmosphereSettings: scene.atmosphereSettings || {},
       }));
     }
     await persistJob(projectId, {
