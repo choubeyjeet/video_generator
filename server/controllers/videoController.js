@@ -7,12 +7,12 @@ import { getVideoGenerationResult, getVideoGenerationStatus, startVideoGeneratio
 import { findAvailableImage, findAvailableSound } from "../services/mediaLibraryStore.js";
 import { projectSourceSignature } from "../services/audioAnalysisService.js";
 
-const makeScene = (image, atmosphere = "none") => ({
+const makeScene = (image, atmosphere = "none", atmosphereSettings = {}) => ({
   id: crypto.randomUUID(), image: { ...image }, duration: 5,
   subtitle: { text: "", fontSize: 32, color: "#ffffff", position: "bottom", background: true },
   imageSettings: { fit: "cover", horizontal: 50, vertical: 50, zoom: 1, brightness: 1, saturation: 1.2 },
   animation: "none", transition: "none",
-  atmosphere,
+  atmosphere, atmosphereSettings,
 });
 
 const validProjectId = (value) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value || "");
@@ -20,6 +20,7 @@ const normalizeTags = (value) => {
   const source = Array.isArray(value) ? value : [];
   return [...new Set(source.map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 15);
 };
+const parseSettings = (value) => { try { const data = JSON.parse(value || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data : {}; } catch { return {}; } };
 const projectPublicationStatus = (project) => project.publicationStatus || (project.youtube?.videoId ? "published" : project.generatedVideo ? "ready" : "draft");
 const projectSceneStats = (project) => {
   const scenes = project.scenes?.length ? project.scenes : project.generated?.scenes || [];
@@ -85,6 +86,7 @@ export const uploadVideoAssets = async (req, res) => {
     tags,
     script,
     watermarkText: typeof req.body.watermarkText === "string" ? req.body.watermarkText.trim().slice(0, 40) : "Bhakti Aradhna",
+    watermarkSettings: parseSettings(req.body.watermarkSettings),
     audio: publicAsset(audio, "audio"),
     backgroundMusic: null,
     images: [],
@@ -92,6 +94,7 @@ export const uploadVideoAssets = async (req, res) => {
   };
   const requestedAtmosphere = typeof req.body.atmosphere === "string" ? req.body.atmosphere : "none";
   const defaultAtmosphere = ["none", "snow", "rain", "sunlight", "starsDown", "starsUp", "sparkles", "petals", "fireflies", "mist"].includes(requestedAtmosphere) ? requestedAtmosphere : "none";
+  project.atmosphereSettings = parseSettings(req.body.atmosphereSettings);
   if (music) project.backgroundMusic = { ...publicAsset(music, "audio"), volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound?.builtin) project.backgroundMusic = { soundId: selectedSoundId, volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound) {
@@ -130,7 +133,7 @@ export const uploadVideoAssets = async (req, res) => {
   uploadedImageAssets.forEach((image, index) => { if (!usedImageKeys.has(`upload:${index}`)) orderedImages.push(image); });
   for (const [id, image] of projectLibraryImages) if (!usedImageKeys.has(`library:${id}`)) orderedImages.push(image);
   project.images = orderedImages.map((image, order) => ({ ...image, order }));
-  project.scenes = project.images.map((image) => makeScene(image, defaultAtmosphere));
+  project.scenes = project.images.map((image) => makeScene(image, defaultAtmosphere, project.atmosphereSettings));
   project.totalDuration = project.scenes.reduce((total, scene) => total + scene.duration, 0);
   project.createdAt = new Date().toISOString();
   project.updatedAt = project.createdAt;

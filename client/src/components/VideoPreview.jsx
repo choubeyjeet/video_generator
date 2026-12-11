@@ -44,7 +44,7 @@ export default function VideoPreview({ scene, sceneNumber, sceneCount, onPreviou
 
 function formatTime(seconds) { const value = Math.max(0, Math.floor(Number(seconds) || 0)); return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`; }
 
-function PreviewAtmosphere({ effect, progress }) {
+function PreviewAtmosphere({ effect, progress, settings = {} }) {
   if (!effect || effect === "none") return null;
   if (effect === "sunlight") return <div className="pointer-events-none absolute inset-0 overflow-hidden mix-blend-screen" style={{ opacity: 0.78 + Math.sin(progress * Math.PI * 2) * 0.12, background: "radial-gradient(ellipse at 8% 0%, rgba(255,220,135,.42), transparent 42%), linear-gradient(112deg, transparent 12%, rgba(255,235,180,.16) 18%, transparent 26%), linear-gradient(122deg, transparent 25%, rgba(255,220,145,.12) 32%, transparent 40%)" }} />;
   if (effect === "mist") return <div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: 0.68 }}><div className="absolute -inset-x-1/5 top-[32%] bottom-[12%] blur-2xl" style={{ transform: `translateX(${Math.sin(progress * Math.PI * 2) * 7}%)`, background: "radial-gradient(ellipse at 20% 70%, rgba(218,228,255,.24), transparent 48%), radial-gradient(ellipse at 72% 62%, rgba(206,221,255,.2), transparent 52%)" }} /><div className="absolute -inset-x-1/5 top-1/2 -bottom-2 blur-3xl" style={{ transform: `translateX(${-Math.sin(progress * Math.PI * 2) * 7}%)`, background: "radial-gradient(ellipse at 40% 35%, rgba(235,240,255,.18), transparent 55%), radial-gradient(ellipse at 86% 42%, rgba(210,222,255,.16), transparent 48%)" }} /></div>;

@@ -5,10 +5,15 @@ import { deleteLibraryAsset, getMediaLibrary, uploadLibraryAsset } from "../serv
 
 const tagsFrom = (value) => value.split(",").map((tag) => tag.trim()).filter(Boolean);
 const formatSize = (size) => size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`;
+const EFFECTS_KEY = "video-generator-effects-v1";
+const effectDefaults = [{ id: "snow", name: "Gentle snowfall", type: "snow", size: 1, speed: 1, density: 34, color: "#ffffff" }, { id: "rain", name: "Soft rain", type: "rain", size: 1, speed: 1, density: 34, color: "#d3e6ff" }, { id: "sparkles", name: "Golden sparkles", type: "sparkles", size: 1, speed: 1, density: 34, color: "#ffd370" }];
 
 export default function Settings() {
   const [library, setLibrary] = useState({ sounds: [], images: [] });
   const [tab, setTab] = useState("sounds");
+  const [settingsTab, setSettingsTab] = useState("library");
+  const [page, setPage] = useState(1);
+  const [effectPage, setEffectPage] = useState(1);
   const [search, setSearch] = useState("");
   const [file, setFile] = useState(null);
   const [name, setName] = useState("");
@@ -16,16 +21,24 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState("");
+  const [effects, setEffects] = useState(() => { try { return JSON.parse(localStorage.getItem(EFFECTS_KEY)) || effectDefaults; } catch { return effectDefaults; } });
+  const [draftEffect, setDraftEffect] = useState({ name: "", type: "snow", symbol: "❄", size: 1, speed: 1, density: 34, color: "#ffffff" });
   const isSound = tab === "sounds";
   const assets = library[tab] || [];
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return query ? assets.filter((asset) => `${asset.name} ${asset.description || ""} ${(asset.tags || []).join(" ")} ${asset.category || ""}`.toLowerCase().includes(query)) : assets;
   }, [assets, search]);
+  const pageSize = 9;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const visibleAssets = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const effectPageSize = 6;
+  const effectPageCount = Math.max(1, Math.ceil(effects.length / effectPageSize));
+  const visibleEffects = effects.slice((effectPage - 1) * effectPageSize, effectPage * effectPageSize);
 
   const reload = async () => setLibrary(await getMediaLibrary());
   useEffect(() => { reload().catch((error) => toast.error(error.message)).finally(() => setLoading(false)); }, []);
-  useEffect(() => { setFile(null); setName(""); setTags(""); setSearch(""); }, [tab]);
+  useEffect(() => { setFile(null); setName(""); setTags(""); setSearch(""); setPage(1); }, [tab]);
 
   const chooseFile = (candidate) => {
     if (!candidate) return;
@@ -53,9 +66,19 @@ export default function Settings() {
     } catch (error) { toast.error(error.message || "Could not remove this item."); }
     finally { setRemovingId(""); }
   };
+  const saveEffects = (next) => { setEffects(next); setEffectPage((current) => Math.min(current, Math.max(1, Math.ceil(next.length / effectPageSize)))); localStorage.setItem(EFFECTS_KEY, JSON.stringify(next)); };
+  const saveEffect = (event) => { event.preventDefault(); if (!draftEffect.name.trim()) return; saveEffects([...effects, { ...draftEffect, name: draftEffect.name.trim(), id: `custom-${Date.now()}` }]); setDraftEffect({ name: "", type: "snow", symbol: "❄", size: 1, speed: 1, density: 34, color: "#ffffff" }); toast.success("Effect saved."); };
 
   return <main className="mx-auto w-full max-w-6xl p-6 md:p-9 lg:p-11">
-    <header className="mb-8"><span className="text-[11px] font-semibold tracking-[0.18em] text-indigo-400">WORKSPACE SETTINGS</span><h1 className="mt-2 text-[30px] font-bold tracking-tight text-white">Media library</h1><p className="mt-2 text-sm text-slate-400">Upload, tag, search, and reuse your sounds and images across videos.</p></header>
+    <header className="mb-8"><span className="text-[11px] font-semibold tracking-[0.18em] text-indigo-400">WORKSPACE SETTINGS</span><h1 className="mt-2 text-[30px] font-bold tracking-tight text-white">Settings</h1><p className="mt-2 text-sm text-slate-400">Manage reusable media and visual effects for your videos.</p></header>
+    <div className="mb-6 flex gap-2 border-b border-white/10 pb-3">{[{id:"library",label:"Media library"},{id:"effects",label:"Manage effects"}].map((item)=><button key={item.id} type="button" onClick={()=>setSettingsTab(item.id)} className={`rounded-lg px-4 py-2.5 text-sm font-medium ${settingsTab===item.id?"bg-indigo-500/15 text-indigo-200":"text-slate-400 hover:bg-white/5 hover:text-white"}`}>{item.label}</button>)}</div>
+    {settingsTab === "effects" && <section className="mb-7 rounded-2xl border border-white/10 bg-[#151823] p-5 md:p-6"><div className="mb-5"><h2 className="font-semibold text-white">Manage effects</h2><p className="mt-1 text-xs text-slate-500">Create reusable effect profiles. Profiles are saved in this browser and appear in video creation.</p></div>
+      <form onSubmit={saveEffect} className="grid gap-4 lg:grid-cols-[1fr_1.4fr]"><div className="grid gap-3 sm:grid-cols-2"><input value={draftEffect.name} onChange={(e) => setDraftEffect({ ...draftEffect, name: e.target.value })} maxLength={40} required placeholder="Effect name" className="rounded-lg border border-white/10 bg-[#0B0D14] px-3 py-2.5 text-sm text-white"/><select value={draftEffect.type} onChange={(e) => { const type=e.target.value; setDraftEffect({ ...draftEffect, type, symbol: type==='snow'?'❄':type==='petals'?'✿':type==='fireflies'?'●':type==='rain'?'│':'✦' }); }} className="rounded-lg border border-white/10 bg-[#0B0D14] px-3 py-2.5 text-sm text-white"><option value="snow">Snow</option><option value="rain">Rain</option><option value="sparkles">Sparkles</option><option value="starsDown">Stars</option><option value="petals">Petals</option><option value="fireflies">Fireflies</option></select><label className="text-xs text-slate-400">Particle / symbol<input value={draftEffect.symbol} onChange={(e)=>setDraftEffect({...draftEffect,symbol:e.target.value.slice(0,4)})} maxLength={4} className="mt-1 w-full rounded-lg border border-white/10 bg-[#0B0D14] px-3 py-2 text-base text-white" placeholder="✦"/></label>
+      {[['size','Size',0.5,2,0.1],['speed','Speed',0.3,2,0.1],['density','Density',8,80,1]].map(([key,label,min,max,step])=><label key={key} className="text-xs text-slate-400">{label}: {draftEffect[key]}<input type="range" min={min} max={max} step={step} value={draftEffect[key]} onChange={(e)=>setDraftEffect({...draftEffect,[key]:Number(e.target.value)})} className="mt-2 w-full accent-indigo-500"/></label>)}<label className="text-xs text-slate-400">Color<input type="color" value={draftEffect.color} onChange={(e)=>setDraftEffect({...draftEffect,color:e.target.value})} className="mt-2 h-9 w-full rounded bg-[#0B0D14]"/></label><button className="rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white">Save custom effect</button></div><EffectPreview effect={draftEffect}/></form>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleEffects.map((effect)=><article key={effect.id} className="rounded-xl border border-white/10 bg-[#0B0D14] p-4"><div className="flex items-center justify-between"><div><h3 className="text-sm font-semibold text-white">{effect.name}</h3><p className="mt-1 text-xs capitalize text-slate-500">{effect.type} · size {effect.size} · speed {effect.speed} · density {effect.density}</p></div><input type="color" aria-label={`${effect.name} color`} value={effect.color} onChange={(e)=>saveEffects(effects.map((item)=>item.id===effect.id?{...item,color:e.target.value}:item))} className="h-9 w-12 rounded bg-transparent"/></div><EffectPreview effect={effect}/><label className="mt-2 block text-[10px] text-slate-500">Particle symbol<input value={effect.symbol||""} maxLength={4} onChange={(e)=>saveEffects(effects.map((item)=>item.id===effect.id?{...item,symbol:e.target.value}:item))} className="mt-1 w-full rounded border border-white/10 bg-[#151823] px-2 py-1 text-sm text-white"/></label><div className="mt-3 flex gap-2">{[['size',0.5,2],['speed',0.3,2],['density',8,80]].map(([key,min,max])=><label key={key} className="flex-1 text-[10px] text-slate-500">{key}<input type="range" min={min} max={max} step={key==='density'?1:0.1} value={effect[key]} onChange={(e)=>saveEffects(effects.map((item)=>item.id===effect.id?{...item,[key]:Number(e.target.value)}:item))} className="block w-full accent-indigo-500"/></label>)}</div><button type="button" onClick={()=>saveEffects(effects.filter((item)=>item.id!==effect.id))} className="mt-2 text-xs text-red-300">Delete profile</button></article>)}</div>
+      {effectPageCount > 1 && <div className="mt-5 flex items-center justify-between border-t border-white/5 pt-4"><span className="text-xs text-slate-500">Page {effectPage} of {effectPageCount}</span><div className="flex gap-2"><button type="button" onClick={()=>setEffectPage((p)=>Math.max(1,p-1))} disabled={effectPage===1} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Previous</button><button type="button" onClick={()=>setEffectPage((p)=>Math.min(effectPageCount,p+1))} disabled={effectPage===effectPageCount} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Next</button></div></div>}
+    </section>}
+    {settingsTab === "library" && <>
     <div className="mb-6 flex gap-2 border-b border-white/10 pb-3">
       {[{ id: "sounds", label: "Sounds", Icon: AudioLines }, { id: "images", label: "Images", Icon: ImagePlus }].map(({ id, label, Icon }) => <button key={id} type="button" onClick={() => setTab(id)} className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium ${tab === id ? "bg-indigo-500/15 text-indigo-200" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}><Icon size={17} />{label}<span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px]">{library[id].length}</span></button>)}
     </div>
@@ -70,11 +93,18 @@ export default function Settings() {
       {file && <p className="mt-3 text-xs text-slate-500">{formatSize(file.size)} · {tagsFrom(tags).length} tags</p>}
     </section>
     <section className="rounded-2xl border border-white/10 bg-[#151823] p-5 md:p-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-semibold text-white">Your {isSound ? "sounds" : "images"}</h2><p className="mt-1 text-xs text-slate-500">Search by name, category, or tag.</p></div><label className="relative block w-full sm:w-72"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${isSound ? "sounds" : "images"}…`} className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
-      {loading ? <div className="py-12 text-center text-sm text-slate-400"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Loading library…</div> : !filtered.length ? <div className="rounded-xl border border-dashed border-white/10 py-12 text-center text-sm text-slate-400">{search ? "No items match your search." : `No ${isSound ? "sounds" : "images"} in the library yet.`}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{filtered.map((asset) => <article key={asset.id} className="overflow-hidden rounded-xl border border-white/10 bg-[#0B0D14]">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-semibold text-white">Your {isSound ? "sounds" : "images"}</h2><p className="mt-1 text-xs text-slate-500">Search by name, category, or tag.</p></div><label className="relative block w-full sm:w-72"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={`Search ${isSound ? "sounds" : "images"}…`} className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
+      {loading ? <div className="py-12 text-center text-sm text-slate-400"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Loading library…</div> : !filtered.length ? <div className="rounded-xl border border-dashed border-white/10 py-12 text-center text-sm text-slate-400">{search ? "No items match your search." : `No ${isSound ? "sounds" : "images"} in the library yet.`}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleAssets.map((asset) => <article key={asset.id} className="overflow-hidden rounded-xl border border-white/10 bg-[#0B0D14]">
         {isSound ? <div className="p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 text-xs text-slate-500">{asset.category || asset.filename} {asset.builtin ? "· built-in" : "· uploaded"}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id} aria-label={`Remove ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div><audio controls preload="none" src={asset.url} className="h-9 w-full" /></div> : <><img src={asset.url} alt={asset.name} className="aspect-[4/3] w-full object-cover" /><div className="p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 truncate text-xs text-slate-500">{asset.filename}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id} aria-label={`Delete ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div></div></>}
         {!!asset.tags?.length && <div className="flex flex-wrap gap-1.5 border-t border-white/5 px-3 py-2.5">{asset.tags.map((tag) => <span key={tag} className="rounded-md bg-indigo-500/10 px-2 py-1 text-[10px] text-indigo-200">{tag}</span>)}</div>}
       </article>)}</div>}
-    </section>
+      {pageCount > 1 && <div className="mt-5 flex items-center justify-between border-t border-white/5 pt-4"><span className="text-xs text-slate-500">Showing {(page-1)*pageSize+1}–{Math.min(page*pageSize,filtered.length)} of {filtered.length}</span><div className="flex items-center gap-2"><button type="button" onClick={()=>setPage((p)=>Math.max(1,p-1))} disabled={page===1} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Previous</button><span className="text-xs text-slate-400">{page} / {pageCount}</span><button type="button" onClick={()=>setPage((p)=>Math.min(pageCount,p+1))} disabled={page===pageCount} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Next</button></div></div>}
+    </section></>}
   </main>;
+}
+
+function EffectPreview({ effect }) {
+  const count = Math.max(8, Math.min(40, Number(effect.density) || 20));
+  const duration = `${Math.max(0.8, 5 / (Number(effect.speed) || 1))}s`;
+  return <div className="relative mt-3 h-24 overflow-hidden rounded-lg border border-white/10 bg-gradient-to-b from-slate-900 to-[#070910]" aria-label={`Live ${effect.name || effect.type} preview`}><style>{"@keyframes effect-fall { from { transform: translateY(-24px) translateX(0) rotate(0); } to { transform: translateY(120px) translateX(18px) rotate(220deg); } } @keyframes effect-float { 0%,100% { transform: translate(0,0) scale(.8); opacity:.35 } 50% { transform: translate(10px,-8px) scale(1.25); opacity:1 } }"}</style>{Array.from({length:count},(_,i)=><span key={i} className="absolute" style={{left:`${(i*47+11)%96+2}%`,top:`${(i*29)%95}%`,color:effect.color||"#fff",fontSize:`${(9+(i%5)*3)*(Number(effect.size)||1)}px`,lineHeight:1,textShadow:`0 0 10px ${effect.color||"#fff"}`,animation:`${effect.type==='fireflies'?'effect-float':'effect-fall'} ${duration} ${(i%13)/10}s infinite linear`}}>{effect.symbol||({snow:"❄",rain:"│",sparkles:"✦",starsDown:"★",petals:"✿",fireflies:"●"}[effect.type]||"✦")}</span>)}</div>;
 }

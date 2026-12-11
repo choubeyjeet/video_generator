@@ -146,6 +146,7 @@ function applyAdvancedSceneEdits(generated, projectScenes) {
         animation: savedScene.animation || base.animation || "none",
         transition: savedScene.transition || base.transition || "none",
         atmosphere: savedScene.atmosphere ?? base.atmosphere ?? "none",
+        atmosphereSettings: savedScene.atmosphereSettings || base.atmosphereSettings || {},
         order,
       };
       nextFrame += durationInFrames;
@@ -331,6 +332,7 @@ async function renderJob(projectId, project) {
       ...(project.backgroundMusic?.soundId ? { musicUrl: new URL(`/api/videos/sounds/${project.backgroundMusic.soundId}`, `${assetBase}/`).href } : {}),
       musicVolume: Math.max(0, Math.min(0.4, Number(project.backgroundMusic?.volume) || 0.2)),
       watermarkText: typeof project.watermarkText === "string" ? project.watermarkText : "Bhakti Aradhna",
+      watermarkSettings: project.watermarkSettings || {},
       scenes: generated.scenes.map((scene, order) => ({
         ...scene,
         order,

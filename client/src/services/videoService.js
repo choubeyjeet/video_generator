@@ -199,6 +199,8 @@ export const uploadVideoAssets = (payload, onProgress = () => {}) => new Promise
   body.append("libraryImageIds", JSON.stringify(payload.libraryImageIds || []));
   body.append("musicVolume", String(payload.musicVolume ?? 0.2));
   body.append("watermarkText", payload.watermarkText ?? "Bhakti Aradhna");
+  body.append("watermarkSettings", JSON.stringify(payload.watermarkSettings || {}));
+  body.append("atmosphereSettings", JSON.stringify(payload.atmosphereSettings || {}));
   body.append("imageOrder", JSON.stringify(payload.imageOrder || []));
   if (payload.thumbnail) body.append("thumbnail", payload.thumbnail);
   payload.images.forEach((image) => body.append("images", image));
