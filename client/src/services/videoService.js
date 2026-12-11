@@ -45,6 +45,7 @@ export const generateLibraryImage = (payload) => requestApi("/videos/library/ima
   body: JSON.stringify(payload),
 });
 export const getCloudflareImageAccounts = () => requestApi("/videos/library/images/accounts");
+export const getSarvamSpeechAccounts = () => requestApi("/videos/speech/accounts");
 export const getBrowserTestStatus = () => requestApi("/browser-test/status");
 export const startBrowserTest = (payload) => requestApi("/browser-test/start", {
   method: "POST",
@@ -52,7 +53,7 @@ export const startBrowserTest = (payload) => requestApi("/browser-test/start", {
   body: JSON.stringify(payload),
 });
 export const stopBrowserTest = () => requestApi("/browser-test/stop", { method: "POST" });
-export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
+export const generateSarvamSpeech = async ({ text, speaker, pace, pitch, accountIndex }) => {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 300_000);
   let response;
@@ -60,7 +61,7 @@ export const generateSarvamSpeech = async ({ text, speaker, pace, pitch }) => {
     response = await fetch(`${API_URL}/videos/generate-speech`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, speaker, pace, pitch }),
+      body: JSON.stringify({ text, speaker, pace, pitch, accountIndex }),
       signal: controller.signal,
     });
   } catch (error) {

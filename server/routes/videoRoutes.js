@@ -6,13 +6,14 @@ import { getSoundAsset } from "../services/soundLibrary.js";
 import { getMediaLibrary } from "../services/mediaLibraryStore.js";
 import { deleteLibraryImageAsset, deleteLibrarySoundAsset, listMediaLibrary, serveLibraryImage, serveLibrarySound, uploadLibraryImageAsset, uploadLibrarySoundAsset } from "../controllers/mediaLibraryController.js";
 import { uploadLibraryImage, uploadLibrarySound } from "../middleware/uploadMiddleware.js";
-import { generateSarvamSpeech } from "../controllers/speechController.js";
+import { generateSarvamSpeech, getSarvamSpeechAccounts } from "../controllers/speechController.js";
 import { generateCloudflareLibraryImage, getCloudflareImageAccounts } from "../controllers/cloudflareImageController.js";
 
 const router = express.Router();
 const handleSingleUpload = (middleware) => (req, res, next) => middleware(req, res, (error) => error ? uploadErrorHandler(error, req, res, next) : next());
 
 router.post("/generate-speech", rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: "sarvam-speech", message: "Speech generation limit reached. Please wait before trying again." }), generateSarvamSpeech);
+router.get("/speech/accounts", getSarvamSpeechAccounts);
 router.post("/upload-assets", rateLimit({ windowMs: 15 * 60 * 1000, max: 10, keyPrefix: "uploads", message: "Upload limit reached. Please wait before uploading again." }), (req, res, next) => uploadAssets(req, res, (error) => error ? uploadErrorHandler(error, req, res, next) : next()), uploadVideoAssets);
 router.get("/", getVideoProjects);
 router.get("/tags", getVideoTags);

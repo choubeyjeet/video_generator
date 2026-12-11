@@ -8,6 +8,25 @@ const VALID_SPEAKERS = new Set([
   "nachiket_hi_devotional", "ratan_hi_devotional",
 ]);
 
+const speechAccountConfig = (index) => {
+  const suffix = index === 1 ? "" : String(index);
+  return { id: String(index), apiKey: process.env[`SARVAM_API_KEY${suffix}`] };
+};
+
+const configuredSpeechAccountIndexes = () => {
+  const indexes = new Set([1]);
+  for (const key of Object.keys(process.env)) {
+    const match = key.match(/^SARVAM_API_KEY(\d+)$/);
+    if (match) indexes.add(Number(match[1]));
+  }
+  return [...indexes].filter((index) => Number.isSafeInteger(index) && index > 0 && index <= 9999).sort((a, b) => a - b);
+};
+
+export const getSarvamSpeechAccounts = (_req, res) => {
+  const accounts = configuredSpeechAccountIndexes().map(speechAccountConfig).filter((account) => account.apiKey).map(({ id, apiKey }) => ({ id, label: `Account ${id}`, accountHint: `${apiKey.slice(0, 3)}…${apiKey.slice(-3)}` }));
+  return res.json({ success: true, data: accounts });
+};
+
 function splitText(text) {
   const chars = Array.from(text.trim());
   const parts = [];
@@ -72,8 +91,10 @@ function joinWavFiles(wavFiles) {
 }
 
 export const generateSarvamSpeech = async (req, res) => {
-  const apiKey = process.env.SARVAM_API_KEY;
-  if (!apiKey) return res.status(503).json({ success: false, message: "Sarvam speech is not configured. Add SARVAM_API_KEY to server/.env and restart the server." });
+  const accountIndex = String(req.body?.accountIndex || "1");
+  if (!/^[1-9]\d{0,3}$/.test(accountIndex)) return res.status(400).json({ success: false, message: "Choose a configured Sarvam account." });
+  const apiKey = speechAccountConfig(Number(accountIndex)).apiKey;
+  if (!apiKey) return res.status(503).json({ success: false, message: `Sarvam Account ${accountIndex} is not configured. Add SARVAM_API_KEY${accountIndex === "1" ? "" : accountIndex} to server/.env, then restart the server.` });
 
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   const speaker = typeof req.body?.speaker === "string" ? req.body.speaker : DEFAULT_SPEAKER;
