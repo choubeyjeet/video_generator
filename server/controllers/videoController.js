@@ -552,6 +552,7 @@ export const uploadErrorHandler = async (error, req, res, next) => {
   await Promise.all(files.map((file) => fs.unlink(file.path).catch(() => {})));
   if (error.code === "LIMIT_FILE_SIZE") return res.status(413).json({ success: false, message: "Each file must be 50 MB or smaller." });
   if (error.code === "LIMIT_FILE_COUNT") return res.status(400).json({ success: false, message: "Too many files. Upload one narration, one optional music track, up to 30 images, and one optional thumbnail." });
+  if (error.code === "LIMIT_FIELD_COUNT") return res.status(400).json({ success: false, message: "Too many form fields. Refresh the page and try again." });
   if (error.code === "LIMIT_UNEXPECTED_FILE") return res.status(400).json({ success: false, message: error.field === "thumbnail" ? "Unsupported thumbnail. Use a JPG, PNG, or WEBP image." : "Unsupported file. Upload one audio file and up to 30 JPG, PNG, or WEBP images." });
   return res.status(400).json({ success: false, message: "Upload could not be processed. Check the files and try again." });
 };

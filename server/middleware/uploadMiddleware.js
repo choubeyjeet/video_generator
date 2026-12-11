@@ -33,7 +33,7 @@ function fileFilter(req, file, callback) {
 export const uploadAssets = multer({
   storage: diskStorage,
   fileFilter,
-  limits: { fileSize: 50 * 1024 * 1024, files: 34, fields: 10, fieldSize: 100 * 1024 },
+  limits: { fileSize: 50 * 1024 * 1024, files: 34, fields: 30, fieldSize: 100 * 1024 },
 }).fields([{ name: "audio", maxCount: 1 }, { name: "music", maxCount: 1 }, { name: "images", maxCount: 30 }, { name: "thumbnail", maxCount: 1 }]);
 
 function libraryUploader(kind) {
