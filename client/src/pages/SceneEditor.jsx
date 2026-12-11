@@ -49,6 +49,7 @@ export default function SceneEditor() {
       animation: selectedScene?.animation || "none",
       transition: selectedScene?.transition || "none",
       atmosphere: selectedScene?.atmosphere || "none",
+      atmosphereSettings: selectedScene?.atmosphereSettings || project?.atmosphereSettings || {},
     }));
     if (!additions.length) return;
     changeScenes([...scenes, ...additions]);

@@ -137,7 +137,7 @@ export const addVideoProjectImages = (projectId, files = [], libraryImageIds = [
   timeoutMs: 120_000,
   body: (() => {
     const form = new FormData();
-    files.forEach((file) => form.append("images", file));
+    files.forEach((file) => form.append(file.type.startsWith("video/") ? "videos" : "images", file));
     form.append("libraryImageIds", JSON.stringify(libraryImageIds));
     return form;
   })(),

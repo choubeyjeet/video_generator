@@ -440,21 +440,23 @@ export const updateVideoProject = async (req, res) => {
 export const addVideoProjectImages = async (req, res) => {
   if (!validProjectId(req.params.projectId)) return res.status(404).json({ success: false, message: "Project not found." });
   const uploads = req.files?.images || [];
+  const videoUploads = req.files?.videos || [];
+  const allUploads = [...uploads, ...videoUploads];
   const copiedPaths = [];
-  const cleanup = () => Promise.all([...uploads.map((file) => file.path), ...copiedPaths].map((filePath) => fs.unlink(filePath).catch(() => {})));
+  const cleanup = () => Promise.all([...allUploads.map((file) => file.path), ...copiedPaths].map((filePath) => fs.unlink(filePath).catch(() => {})));
   let libraryImageIds = [];
   try {
     const rawIds = Array.isArray(req.body?.libraryImageIds) ? req.body.libraryImageIds : JSON.parse(req.body?.libraryImageIds || "[]");
     libraryImageIds = [...new Set(rawIds.filter((id) => typeof id === "string" && id.trim()))];
   } catch { libraryImageIds = []; }
-  if (!uploads.length && !libraryImageIds.length) return res.status(400).json({ success: false, message: "Choose project images, saved library images, or upload new images." });
+  if (!allUploads.length && !libraryImageIds.length) return res.status(400).json({ success: false, message: "Choose project visuals, saved library images, or upload new media." });
   try {
     const project = await getProject(req.params.projectId);
     if (!project) { await cleanup(); return res.status(404).json({ success: false, message: "Project not found." }); }
     const currentImages = project.images || [];
-    if (currentImages.length + uploads.length + libraryImageIds.length > 60) {
+    if (currentImages.length + allUploads.length + libraryImageIds.length > 60) {
       await cleanup();
-      return res.status(400).json({ success: false, message: `This project can store up to 60 images. There are ${Math.max(0, 60 - currentImages.length)} image slots left.` });
+      return res.status(400).json({ success: false, message: `This project can store up to 60 visuals. There are ${Math.max(0, 60 - currentImages.length)} visual slots left.` });
     }
     if (uploads.some((image) => image.size > 20 * 1024 * 1024)) {
       await cleanup();
@@ -466,6 +468,14 @@ export const addVideoProjectImages = async (req, res) => {
       mimeType: image.mimetype,
       size: image.size,
       url: `/uploads/images/${encodeURIComponent(image.filename)}`,
+    }));
+    const addedVideos = videoUploads.map((video) => ({
+      filename: video.originalname,
+      storedFilename: path.basename(video.filename),
+      mimeType: video.mimetype,
+      mediaType: "video",
+      size: video.size,
+      url: `/uploads/videos/${encodeURIComponent(video.filename)}`,
     }));
     const addedLibraryImages = [];
     for (const libraryImageId of libraryImageIds) {
@@ -480,12 +490,12 @@ export const addVideoProjectImages = async (req, res) => {
         image: { filename: libraryImage.filename, storedFilename, mimeType: libraryImage.mimeType, size: libraryImage.size, tags: libraryImage.tags || [], url: `/uploads/images/${encodeURIComponent(storedFilename)}` },
       });
     }
-    const allAddedImages = [...addedImages, ...addedLibraryImages.map((entry) => entry.image)];
+    const allAddedImages = [...addedImages, ...addedVideos, ...addedLibraryImages.map((entry) => entry.image)];
     project.images = [...currentImages, ...allAddedImages];
     if (project.generated) project.generated.sourceSignature = projectSourceSignature(project);
     project.updatedAt = new Date().toISOString();
     await saveProject(project);
-    return res.status(201).json({ success: true, data: { images: project.images, addedImages: allAddedImages, addedLibraryImages } });
+    return res.status(201).json({ success: true, data: { images: project.images, addedImages: allAddedImages, addedMedia: allAddedImages, addedLibraryImages } });
   } catch (error) {
     await cleanup();
     console.error("Project image upload failed:", error);
