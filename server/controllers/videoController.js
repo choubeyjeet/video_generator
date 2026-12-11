@@ -21,6 +21,17 @@ const normalizeTags = (value) => {
   return [...new Set(source.map((tag) => String(tag).trim().toLowerCase()).filter(Boolean))].slice(0, 15);
 };
 const parseSettings = (value) => { try { const data = JSON.parse(value || "{}"); return data && typeof data === "object" && !Array.isArray(data) ? data : {}; } catch { return {}; } };
+const normalizeAtmosphereSettings = (value) => {
+  const settings = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  const bounded = (input, fallback, min, max) => Number.isFinite(Number(input)) ? Math.min(max, Math.max(min, Number(input))) : fallback;
+  return {
+    size: bounded(settings.size, 1, 0.5, 2),
+    speed: bounded(settings.speed, 1, 0.3, 2),
+    density: Math.round(bounded(settings.density, 34, 8, 80)),
+    color: /^#[0-9a-f]{6}$/i.test(settings.color || "") ? settings.color : "#ffffff",
+    symbol: typeof settings.symbol === "string" ? settings.symbol.slice(0, 4) : "",
+  };
+};
 const projectPublicationStatus = (project) => project.publicationStatus || (project.youtube?.videoId ? "published" : project.generatedVideo ? "ready" : "draft");
 const projectSceneStats = (project) => {
   const scenes = project.scenes?.length ? project.scenes : project.generated?.scenes || [];
@@ -94,7 +105,7 @@ export const uploadVideoAssets = async (req, res) => {
   };
   const requestedAtmosphere = typeof req.body.atmosphere === "string" ? req.body.atmosphere : "none";
   const defaultAtmosphere = ["none", "snow", "rain", "sunlight", "starsDown", "starsUp", "sparkles", "petals", "fireflies", "mist"].includes(requestedAtmosphere) ? requestedAtmosphere : "none";
-  project.atmosphereSettings = parseSettings(req.body.atmosphereSettings);
+  project.atmosphereSettings = normalizeAtmosphereSettings(parseSettings(req.body.atmosphereSettings));
   if (music) project.backgroundMusic = { ...publicAsset(music, "audio"), volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound?.builtin) project.backgroundMusic = { soundId: selectedSoundId, volume: Math.max(0.05, Math.min(0.4, Number(req.body.musicVolume) || 0.2)) };
   else if (selectedSound) {
@@ -409,6 +420,7 @@ export const updateVideoProject = async (req, res) => {
         animation: ["none", "slowZoomIn", "slowZoomOut", "panLeft", "panRight", "panUp", "panDown"].includes(input.animation) ? input.animation : "none",
         transition: ["none", "fade", "slideLeft", "slideRight"].includes(input.transition) ? input.transition : "none",
         atmosphere: ["none", "snow", "rain", "sunlight", "starsDown", "starsUp", "sparkles", "petals", "fireflies", "mist"].includes(input.atmosphere) ? input.atmosphere : "none",
+        atmosphereSettings: normalizeAtmosphereSettings(input.atmosphereSettings ?? project.atmosphereSettings),
       });
     }
     project.scenes = normalizedScenes;
