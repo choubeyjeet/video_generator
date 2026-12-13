@@ -100,7 +100,7 @@ export const uploadVideoAssets = async (req, res) => {
     script,
     watermarkText: typeof req.body.watermarkText === "string" ? req.body.watermarkText.trim().slice(0, 40) : "Bhakti Aradhna",
     watermarkSettings: parseSettings(req.body.watermarkSettings),
-    progressBarSettings: (() => { const s = parseSettings(req.body.progressBarSettings); return { enabled: s.enabled !== false, position: s.position === "bottom" ? "bottom" : "top", margin: boundedSetting(s.margin, 48, 0, 160), padding: boundedSetting(s.padding, 48, 0, 240), height: boundedSetting(s.height, 12, 4, 32), color: /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : "#a78bfa", accentColor: /^#[0-9a-f]{6}$/i.test(s.accentColor || "") ? s.accentColor : "#22d3ee" }; })(),
+    progressBarSettings: (() => { const s = parseSettings(req.body.progressBarSettings); return { enabled: s.enabled !== false, position: s.position === "bottom" ? "bottom" : "top", margin: boundedSetting(s.margin, 48, 0, 160), padding: boundedSetting(s.padding, 48, 0, 240), height: boundedSetting(s.height, 14, 4, 32), style: ["gradient", "neon", "solid", "segmented"].includes(s.style) ? s.style : "gradient", color: /^#[0-9a-f]{6}$/i.test(s.color || "") ? s.color : "#a78bfa", accentColor: /^#[0-9a-f]{6}$/i.test(s.accentColor || "") ? s.accentColor : "#22d3ee" }; })(),
     audio: publicAsset(audio, "audio"),
     backgroundMusic: null,
     images: [],

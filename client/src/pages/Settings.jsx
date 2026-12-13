@@ -26,6 +26,8 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [removingId, setRemovingId] = useState("");
+  const [selectedAssetIds, setSelectedAssetIds] = useState([]);
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [effects, setEffects] = useState(() => { try { return JSON.parse(localStorage.getItem(EFFECTS_KEY)) || effectDefaults; } catch { return effectDefaults; } });
   const [draftEffect, setDraftEffect] = useState({ name: "", type: "snow", symbol: "❄", size: 1, speed: 1, density: 34, color: "#ffffff" });
   const isSound = tab === "sounds";
@@ -60,7 +62,7 @@ export default function Settings() {
     window.addEventListener("storage", update);
     return () => { window.removeEventListener("sarvam-quota-status-change", update); window.removeEventListener("storage", update); };
   }, []);
-  useEffect(() => { setFile(null); setName(""); setTags(""); setSearch(""); setPage(1); }, [tab]);
+  useEffect(() => { setFile(null); setName(""); setTags(""); setSearch(""); setPage(1); setSelectedAssetIds([]); }, [tab]);
 
   const chooseFile = (candidate) => {
     if (!candidate) return;
@@ -80,13 +82,38 @@ export default function Settings() {
     finally { setSaving(false); }
   };
   const remove = async (asset) => {
+    if (deletingSelected) return;
     setRemovingId(asset.id);
     try {
       await deleteLibraryAsset(isSound ? "sounds" : "images", asset.id);
+      setSelectedAssetIds((current) => current.filter((id) => id !== asset.id));
       await reload();
       toast.success(`${isSound ? "Sound" : "Image"} removed from the library.`);
     } catch (error) { toast.error(error.message || "Could not remove this item."); }
     finally { setRemovingId(""); }
+  };
+  const toggleSelectAll = () => {
+    const visibleIds = filtered.map((asset) => asset.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedAssetIds.includes(id));
+    setSelectedAssetIds((current) => allSelected ? current.filter((id) => !visibleIds.includes(id)) : [...new Set([...current, ...visibleIds])]);
+  };
+  const removeSelected = async () => {
+    if (!selectedAssetIds.length || deletingSelected) return;
+    setDeletingSelected(true);
+    try {
+      const idsToDelete = [...selectedAssetIds];
+      const deleted = [];
+      const failed = [];
+      for (const id of idsToDelete) {
+        try { await deleteLibraryAsset(isSound ? "sounds" : "images", id); deleted.push(id); }
+        catch { failed.push(id); }
+      }
+      setSelectedAssetIds((current) => current.filter((id) => !deleted.includes(id)));
+      await reload();
+      if (failed.length) toast.error(`${deleted.length} removed; ${failed.length} could not be deleted.`);
+      else toast.success(`${deleted.length} ${isSound ? "sounds" : "images"} removed from the library.`);
+    } catch (error) { toast.error(error.message || "Could not delete selected items."); }
+    finally { setDeletingSelected(false); }
   };
   const saveEffects = (next) => { setEffects(next); setEffectPage((current) => Math.min(current, Math.max(1, Math.ceil(next.length / effectPageSize)))); localStorage.setItem(EFFECTS_KEY, JSON.stringify(next)); };
   const saveEffect = (event) => { event.preventDefault(); if (!draftEffect.name.trim()) return; saveEffects([...effects, { ...draftEffect, name: draftEffect.name.trim(), id: `custom-${Date.now()}` }]); setDraftEffect({ name: "", type: "snow", symbol: "❄", size: 1, speed: 1, density: 34, color: "#ffffff" }); toast.success("Effect saved."); };
@@ -121,9 +148,10 @@ export default function Settings() {
       {file && <p className="mt-3 text-xs text-slate-500">{formatSize(file.size)} · {tagsFrom(tags).length} tags</p>}
     </section>
     <section className="rounded-2xl border border-white/10 bg-[#151823] p-5 md:p-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-semibold text-white">Your {isSound ? "sounds" : "images"}</h2><p className="mt-1 text-xs text-slate-500">Search by name, category, or tag.</p></div><label className="relative block w-full sm:w-72"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={`Search ${isSound ? "sounds" : "images"}…`} className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-indigo-500" /></label></div>
-      {loading ? <div className="py-12 text-center text-sm text-slate-400"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Loading library…</div> : !filtered.length ? <div className="rounded-xl border border-dashed border-white/10 py-12 text-center text-sm text-slate-400">{search ? "No items match your search." : `No ${isSound ? "sounds" : "images"} in the library yet.`}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleAssets.map((asset) => <article key={asset.id} className="overflow-hidden rounded-xl border border-white/10 bg-[#0B0D14]">
-        {isSound ? <div className="p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 text-xs text-slate-500">{asset.category || asset.filename} {asset.builtin ? "· built-in" : "· uploaded"}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id} aria-label={`Remove ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div><audio controls preload="none" src={asset.url} className="h-9 w-full" /></div> : <><img src={asset.url} alt={asset.name} className="aspect-[4/3] w-full object-cover" /><div className="p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 truncate text-xs text-slate-500">{asset.filename}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id} aria-label={`Delete ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div></div></>}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4"><div><h2 className="font-semibold text-white">Your {isSound ? "sounds" : "images"}</h2><p className="mt-1 text-xs text-slate-500">Search by name, category, or tag.</p></div><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto"><button type="button" onClick={toggleSelectAll} disabled={!filtered.length || deletingSelected} className="rounded-lg border border-white/10 px-3 py-2.5 text-xs text-slate-200 hover:bg-white/5 disabled:opacity-40">{filtered.length && filtered.every((asset) => selectedAssetIds.includes(asset.id)) ? "Clear selection" : `Select all${search ? " results" : ""}`}</button>{selectedAssetIds.length > 0 && <button type="button" onClick={removeSelected} disabled={deletingSelected} className="inline-flex items-center gap-2 rounded-lg bg-red-500/15 px-3 py-2.5 text-xs font-semibold text-red-200 hover:bg-red-500/25 disabled:opacity-50">{deletingSelected ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}{deletingSelected ? "Deleting…" : `Delete selected (${selectedAssetIds.length})`}</button>}<label className="relative block w-full sm:w-72"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" /><input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder={`Search ${isSound ? "sounds" : "images"}…`} className="w-full rounded-lg border border-white/10 bg-[#0B0D14] py-2.5 pl-9 pr-3 text-sm text-white outline-none placeholder:text-slate-600 focus:border-indigo-500" /></label></div></div>
+      {loading ? <div className="py-12 text-center text-sm text-slate-400"><LoaderCircle className="mr-2 inline animate-spin" size={16} />Loading library…</div> : !filtered.length ? <div className="rounded-xl border border-dashed border-white/10 py-12 text-center text-sm text-slate-400">{search ? "No items match your search." : `No ${isSound ? "sounds" : "images"} in the library yet.`}</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visibleAssets.map((asset) => <article key={asset.id} className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0B0D14]">
+        <label className="absolute z-10 m-2 inline-flex cursor-pointer items-center gap-1 rounded bg-black/75 p-1.5 text-xs text-white"><input type="checkbox" checked={selectedAssetIds.includes(asset.id)} onChange={() => setSelectedAssetIds((current) => current.includes(asset.id) ? current.filter((id) => id !== asset.id) : [...current, asset.id])} aria-label={`Select ${asset.name}`} className="accent-indigo-500" /></label>
+        {isSound ? <div className="p-4"><div className="mb-3 flex items-start justify-between gap-3"><div><h3 className="text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 text-xs text-slate-500">{asset.category || asset.filename} {asset.builtin ? "· built-in" : "· uploaded"}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id || deletingSelected} aria-label={`Remove ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div><audio controls preload="none" src={asset.url} className="h-9 w-full" /></div> : <><img src={asset.url} alt={asset.name} className="aspect-[4/3] w-full object-cover" /><div className="p-3"><div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-sm font-semibold text-white">{asset.name}</h3><p className="mt-1 truncate text-xs text-slate-500">{asset.filename}</p></div><button type="button" onClick={() => remove(asset)} disabled={removingId === asset.id || deletingSelected} aria-label={`Delete ${asset.name}`} className="rounded-lg p-2 text-slate-400 hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"><Trash2 size={15} /></button></div></div></>}
         {!!asset.tags?.length && <div className="flex flex-wrap gap-1.5 border-t border-white/5 px-3 py-2.5">{asset.tags.map((tag) => <span key={tag} className="rounded-md bg-indigo-500/10 px-2 py-1 text-[10px] text-indigo-200">{tag}</span>)}</div>}
       </article>)}</div>}
       {pageCount > 1 && <div className="mt-5 flex items-center justify-between border-t border-white/5 pt-4"><span className="text-xs text-slate-500">Showing {(page-1)*pageSize+1}–{Math.min(page*pageSize,filtered.length)} of {filtered.length}</span><div className="flex items-center gap-2"><button type="button" onClick={()=>setPage((p)=>Math.max(1,p-1))} disabled={page===1} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Previous</button><span className="text-xs text-slate-400">{page} / {pageCount}</span><button type="button" onClick={()=>setPage((p)=>Math.min(pageCount,p+1))} disabled={page===pageCount} className="rounded-md border border-white/10 px-3 py-1.5 text-xs text-slate-300 disabled:opacity-40">Next</button></div></div>}
